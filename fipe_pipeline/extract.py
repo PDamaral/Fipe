@@ -1,0 +1,82 @@
+"""Walk brands -> models -> years and collect one price record per combination."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable
+
+import pandas as pd
+
+log = logging.getLogger(__name__)
+
+COLUMNS = [
+    "tipo_veiculo",
+    "codigo_fipe",
+    "marca",
+    "modelo",
+    "ano_modelo",
+    "combustivel",
+    "sigla_combustivel",
+    "mes_referencia",
+    "valor",
+]
+
+
+def parse_brl(value: str) -> float:
+    """'R$ 10.288,00' -> 10288.0"""
+    cleaned = value.replace("R$", "").strip().replace(".", "").replace(",", ".")
+    return float(cleaned)
+
+
+def extract_prices(
+    client,
+    vehicle_type: str,
+    brand_codes: Iterable[str] | None = None,
+    max_models_per_brand: int | None = None,
+) -> pd.DataFrame:
+    """Return one row per brand/model/year. A failing model is logged and skipped."""
+    brands = client.brands(vehicle_type)
+    if brand_codes is not None:
+        wanted = {str(code) for code in brand_codes}
+        brands = [b for b in brands if str(b["codigo"]) in wanted]
+
+    records = []
+    for brand in brands:
+        models = client.models(vehicle_type, brand["codigo"])
+        if max_models_per_brand is not None:
+            models = models[:max_models_per_brand]
+        for model in models:
+            try:
+                for year in client.years(vehicle_type, brand["codigo"], model["codigo"]):
+                    records.append(
+                        client.price(vehicle_type, brand["codigo"], model["codigo"], year["codigo"])
+                    )
+            except Exception:
+                log.exception("Skipping %s / %s", brand["nome"], model["nome"])
+
+    return normalize(records, vehicle_type)
+
+
+def normalize(records: list[dict], vehicle_type: str) -> pd.DataFrame:
+    if not records:
+        return pd.DataFrame(columns=COLUMNS)
+
+    df = pd.DataFrame.from_records(records).rename(
+        columns={
+            "CodigoFipe": "codigo_fipe",
+            "Marca": "marca",
+            "Modelo": "modelo",
+            "AnoModelo": "ano_modelo",
+            "Combustivel": "combustivel",
+            "SiglaCombustivel": "sigla_combustivel",
+            "MesReferencia": "mes_referencia",
+            "Valor": "valor",
+        }
+    )
+    df["tipo_veiculo"] = vehicle_type
+    df["valor"] = df["valor"].map(parse_brl)
+    df["ano_modelo"] = df["ano_modelo"].astype(int)
+    df["mes_referencia"] = df["mes_referencia"].str.strip()
+    return df[COLUMNS].drop_duplicates(
+        subset=["codigo_fipe", "ano_modelo", "combustivel", "mes_referencia"]
+    )
