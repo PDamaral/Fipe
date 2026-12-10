@@ -1,9 +1,8 @@
-import sqlite3
+from typing import ClassVar
 
 import pytest
 
 from fipe_pipeline.extract import COLUMNS, extract_prices, parse_brl
-from fipe_pipeline.load import load_prices
 
 
 class FakeClient:
@@ -21,12 +20,15 @@ class FakeClient:
     def years(self, vehicle_type, brand, model):
         if model == 11:
             raise RuntimeError("API error")
-        return [{"codigo": "2022-1"}, {"codigo": "2023-1"}]
+        return self.year_codes
+
+    year_codes: ClassVar = [{"codigo": "2022-1"}, {"codigo": "2023-1"}]
+    prices: ClassVar = {2022: "R$ 15.990,00", 2023: "R$ 17.450,50", 32000: "R$ 19.200,00"}
 
     def price(self, vehicle_type, brand, model, year):
         ano = int(year.split("-")[0])
         return {
-            "Valor": "R$ 15.990,00" if ano == 2022 else "R$ 17.450,50",
+            "Valor": self.prices[ano],
             "Marca": "Honda" if brand == "1" else "Yamaha",
             "Modelo": "CG 160",
             "AnoModelo": ano,
@@ -53,19 +55,17 @@ def test_extract_filters_brands_and_skips_broken_models():
     assert (df["tipo_veiculo"] == "motos").all()
 
 
-def test_load_is_idempotent_per_month():
-    con = sqlite3.connect(":memory:")
-    df = extract_prices(FakeClient(), "motos")
+class FakeClientWithZeroKm(FakeClient):
+    """FIPE lists the 0 km price as model year 32000."""
 
-    assert load_prices(df, con) == 4
-    assert load_prices(df, con) == 4  # same month again replaces, not duplicates
-
-    (count,) = con.execute("SELECT COUNT(*) FROM tabela_fipe").fetchone()
-    assert count == 4
+    year_codes: ClassVar = [{"codigo": "2023-1"}, {"codigo": "32000-1"}]
 
 
-def test_load_empty_frame_writes_nothing():
-    con = sqlite3.connect(":memory:")
-    df = extract_prices(FakeClient(), "motos", brand_codes=["999"])
-    assert df.empty
-    assert load_prices(df, con) == 0
+def test_extract_marks_zero_km_prices():
+    df = extract_prices(FakeClientWithZeroKm(), "carros", brand_codes=["1"])
+
+    zero_km = df[df["is_zero_km"]]
+    used = df[~df["is_zero_km"]]
+    assert zero_km["valor"].tolist() == [19200.0]
+    assert zero_km["ano_modelo"].isna().all()
+    assert used["ano_modelo"].tolist() == [2023]

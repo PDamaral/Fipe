@@ -1,1 +1,1 @@
-"""Extract FIPE vehicle prices and load them into a SQL table."""
+"""Crawl the FIPE table and keep every crawl as a dated FIPE Snapshot."""

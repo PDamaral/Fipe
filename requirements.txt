@@ -1,4 +1,4 @@
 # Runtime deps for the pipeline package (Airflow itself comes from your Airflow image)
 pandas>=2.0
 requests>=2.31
-SQLAlchemy>=2.0
+duckdb>=1.1

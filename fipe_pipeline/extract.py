@@ -9,12 +9,15 @@ import pandas as pd
 
 log = logging.getLogger(__name__)
 
+ZERO_KM_MODEL_YEAR = 32000  # how FIPE lists the price of a new (0 km) vehicle
+
 COLUMNS = [
     "tipo_veiculo",
     "codigo_fipe",
     "marca",
     "modelo",
     "ano_modelo",
+    "is_zero_km",
     "combustivel",
     "sigla_combustivel",
     "mes_referencia",
@@ -75,7 +78,9 @@ def normalize(records: list[dict], vehicle_type: str) -> pd.DataFrame:
     )
     df["tipo_veiculo"] = vehicle_type
     df["valor"] = df["valor"].map(parse_brl)
-    df["ano_modelo"] = df["ano_modelo"].astype(int)
+    ano = df["ano_modelo"].astype(int)
+    df["is_zero_km"] = ano == ZERO_KM_MODEL_YEAR
+    df["ano_modelo"] = ano.where(~df["is_zero_km"]).astype("Int64")
     df["mes_referencia"] = df["mes_referencia"].str.strip()
     return df[COLUMNS].drop_duplicates(
         subset=["codigo_fipe", "ano_modelo", "combustivel", "mes_referencia"]
