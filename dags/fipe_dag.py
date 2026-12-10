@@ -1,13 +1,14 @@
-"""Monthly FIPE price load.
+"""FIPE Snapshot crawl.
 
-Runs on day 5 of each month (the FIPE table is usually published in the first days),
-extracts prices for each vehicle type in parallel and loads them into `tabela_fipe`.
+Crawls the full FIPE table (one extract task per vehicle type, in parallel) and stores the
+result as one dated FIPE Snapshot in the DuckDB warehouse. Snapshots are never overwritten,
+and a retried run for the same date is harmless (ADR 0007).
 
 Configuration (Airflow Variables, all optional):
-- fipe_vehicle_types: JSON list, default ["carros", "motos", "caminhoes"]
-- fipe_brand_codes:   JSON list of brand codes to limit the crawl, default all brands
-- fipe_staging_dir:   where intermediate CSVs are written, default /tmp/fipe
-Connection: `fipe_db` (any database SQLAlchemy supports: Postgres, SQL Server, ...).
+- fipe_vehicle_types:    JSON list, default ["carros", "motos", "caminhoes"]
+- fipe_brand_codes:      JSON list of brand codes to limit the crawl, default all brands
+- fipe_staging_dir:      where intermediate CSVs are written, default /tmp/fipe
+- fleet_warehouse_path:  DuckDB file, default /tmp/fipe/fleet_intelligence.duckdb
 """
 
 from __future__ import annotations
@@ -18,8 +19,6 @@ import pendulum
 from airflow.decorators import dag, task
 from airflow.models import Variable
 
-DB_CONN_ID = "fipe_db"
-
 
 @dag(
     schedule="0 3 5 * *",
@@ -29,7 +28,7 @@ DB_CONN_ID = "fipe_db"
     default_args={"retries": 2, "retry_delay": pendulum.duration(minutes=10)},
     tags=["fipe"],
 )
-def fipe_prices():
+def fipe_snapshot():
     @task
     def vehicle_types() -> list[str]:
         return Variable.get(
@@ -53,18 +52,25 @@ def fipe_prices():
         return str(path)
 
     @task
-    def load(path: str) -> int:
+    def store(paths: list[str], ds: str | None = None) -> int:
+        """One writer: DuckDB allows a single writing process at a time."""
+        import duckdb
         import pandas as pd
-        from airflow.hooks.base import BaseHook
-        from sqlalchemy import create_engine
 
-        from fipe_pipeline.load import load_prices
+        from fipe_pipeline.snapshots import write_snapshot
 
-        df = pd.read_csv(path)
-        engine = create_engine(BaseHook.get_connection(DB_CONN_ID).get_uri())
-        return load_prices(df, engine)
+        warehouse = Path(
+            Variable.get("fleet_warehouse_path", default_var="/tmp/fipe/fleet_intelligence.duckdb")
+        )
+        warehouse.parent.mkdir(parents=True, exist_ok=True)
+        frames = [pd.read_csv(path, dtype={"codigo_fipe": str}) for path in paths]
+        con = duckdb.connect(str(warehouse))
+        try:
+            return write_snapshot(con, ds, frames)
+        finally:
+            con.close()
 
-    load.expand(path=extract.expand(vehicle_type=vehicle_types()))
+    store(extract.expand(vehicle_type=vehicle_types()))
 
 
-fipe_prices()
+fipe_snapshot()
