@@ -1,0 +1,117 @@
+# Fleet Intelligence
+
+Decision support for renewing the owned fleet of a Brazilian logistics company: for each vehicle, when it stops paying to keep it and what replacing it would cost. The primary user is the Fleet Manager.
+
+## Language
+
+### Fleet
+
+**Fleet Manager**:
+The person responsible for keeping the fleet running and for proposing which vehicles to renew each year. The primary user of Fleet Intelligence.
+_Avoid_: user, operator, admin
+
+**Fleet**:
+All vehicles owned by the company and used for deliveries, from motorcycles for small parcels to heavy trucks for large loads.
+_Avoid_: frota (in code and docs)
+
+**Vehicle**:
+One physical asset in the fleet, identified by its license plate, with an acquisition date and price.
+_Avoid_: car, truck, asset, unit (when the specific kind does not matter)
+
+**Vehicle Class**:
+The kind of job a Vehicle does, which sets its expected mileage, fuel use and wear: Motorcycle, Car, Light Utility, Van, VUC, Medium Truck or Heavy Truck.
+_Avoid_: category, type, segment (FIPE's vehicle type is a different, coarser thing)
+
+**VUC**:
+Veículo Urbano de Carga, a small truck allowed in city centers where larger trucks are restricted.
+_Avoid_: small truck, light truck
+
+**Heavy Truck**:
+A tractor unit (cavalo mecânico) that pulls semi-trailers.
+_Avoid_: tractor, carreta (the trailer is not the Vehicle)
+
+**Implement**:
+Equipment mounted on a Vehicle that FIPE does not price, such as a refrigerated box or a tail lift. Its cost is tracked separately from the Vehicle, so keeping it and buying a new one can be compared on their own.
+_Avoid_: body, accessory, equipment
+
+### Market prices
+
+**FIPE**:
+Brazil's reference price table for used and new vehicles, published monthly by Fundação Instituto de Pesquisas Econômicas.
+_Avoid_: tabela FIPE, price table
+
+**FIPE Model**:
+One entry in the FIPE catalog: a FIPE code plus model year plus fuel. Many Vehicles can share one FIPE Model.
+_Avoid_: model, version, vehicle (for catalog entries)
+
+**FIPE Price**:
+The market value FIPE publishes for one FIPE Model in one reference month.
+_Avoid_: valor, market value (when FIPE specifically is meant)
+
+**FIPE Snapshot**:
+All FIPE Prices captured in one crawl of the full table, kept with its date and never overwritten.
+_Avoid_: extract, load, dump
+
+### Renewal decision
+
+**Economic Life**:
+The age at which a Vehicle's average yearly cost of ownership is lowest. Renewing at that age is the target; FIPE Price alone never triggers a renewal.
+_Avoid_: useful life, lifespan, replacement threshold
+
+**Renewal**:
+Replacing a Vehicle with a new one that does the same job. Each Implement on it is either transferred to the new Vehicle or replaced, decided case by case.
+_Avoid_: replacement, swap, troca
+
+**Defender**:
+The Vehicle currently in the Fleet, considered for one more year of use.
+_Avoid_: current vehicle, old vehicle
+
+**Challenger**:
+A new (0 km) Vehicle of the same Vehicle Class that would take the Defender's place, priced by FIPE.
+_Avoid_: new vehicle, candidate
+
+**Renewal Candidate**:
+A Defender whose cost of keeping one more year exceeds the Challenger's Equivalent Annual Cost.
+_Avoid_: flagged vehicle, vehicle to replace
+
+**Renewal Plan**:
+The Renewals proposed for each coming year, with the capital each year requires.
+_Avoid_: budget, CAPEX plan
+
+**Operational Event**:
+A fact about a Vehicle's use recorded by the Fleet Manager: a maintenance, a refuelling or an odometer reading. Never edited or deleted once recorded.
+_Avoid_: log, entry, transaction
+
+### Cost of ownership
+
+**Equivalent Annual Cost**:
+A Vehicle's total cost of ownership over a period, discounted and spread into a constant yearly amount in R$. The yearly figure Economic Life minimizes.
+_Avoid_: average cost, annual cost, TCO (when the yearly figure is meant)
+
+**Discount Rate**:
+The company's yearly cost of capital, used to bring future costs to present value.
+_Avoid_: interest rate, Selic
+
+**Depreciation**:
+The loss of a Vehicle's value over a period, measured by the change in its FIPE Price.
+_Avoid_: devaluation
+
+**Preventive Maintenance**:
+Scheduled service done to avoid failures, such as oil changes and inspections.
+_Avoid_: revisão, scheduled maintenance
+
+**Corrective Maintenance**:
+Repair after a failure. The cost that grows most with age.
+_Avoid_: repair, breakdown cost
+
+**Fixed Costs**:
+Yearly costs that don't depend on use: IPVA, insurance and licensing. IPVA follows the FIPE Price.
+_Avoid_: overhead, taxes
+
+**Downtime**:
+Days a Vehicle can't work because it is in maintenance.
+_Avoid_: idle time, parada
+
+**Downtime Cost**:
+Downtime valued at the daily rate of renting an equivalent Vehicle.
+_Avoid_: lost revenue
