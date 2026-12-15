@@ -21,7 +21,7 @@ def explain_vehicle_cost(con, plate: str) -> dict:
         select plate, vehicle_class_label, codigo_fipe, marca, modelo, ano_modelo,
                combustivel, age, fipe_snapshot_date, economic_life_years,
                economic_life_equivalent_annual_cost, fuel_factor, preventive_factor,
-               corrective_factor, tires_factor, downtime_factor
+               corrective_factor, tires_factor, downtime_factor, not_evaluable_reason
         from mart_vehicles
         where plate = ?
         """,
@@ -32,7 +32,17 @@ def explain_vehicle_cost(con, plate: str) -> dict:
     (
         plate, label, codigo_fipe, marca, modelo, ano_modelo, combustivel, age, snapshot,
         life_years, life_eac, fuel_f, preventive_f, corrective_f, tires_f, downtime_f,
+        not_evaluable_reason,
     ) = vehicle
+    if not_evaluable_reason is not None:
+        return {
+            "plate": plate,
+            "vehicle_class": label,
+            "fipe_model": {"codigo_fipe": codigo_fipe, "model_year": int(ano_modelo)},
+            "fipe_snapshot_date": str(snapshot),
+            "evaluable": False,
+            "reason": not_evaluable_reason,
+        }
 
     yearly = con.execute(
         f"""
@@ -64,6 +74,7 @@ def explain_vehicle_cost(con, plate: str) -> dict:
         },
         "age": int(age),
         "fipe_snapshot_date": str(snapshot),
+        "evaluable": True,
         "currency": "BRL",
         "yearly_costs": [
             {
@@ -86,3 +97,89 @@ def explain_vehicle_cost(con, plate: str) -> dict:
             "downtime": float(downtime_f),
         },
     }
+
+
+def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) -> dict:
+    """The Defenders worth renewing in `year`: those whose cost of keeping them one more year
+    exceeds their Challenger's Equivalent Annual Cost, the biggest savings first. Vehicles
+    that can't be evaluated for that year are listed separately, with the reason."""
+    snapshot_date, snapshot_year = _snapshot(con)
+    if year <= snapshot_year:
+        raise ValueError(
+            f"Renewals are planned for years after the FIPE Snapshot ({snapshot_date}): "
+            f"ask for {snapshot_year + 1} or later."
+        )
+    class_filter, params = _class_filter(con, vehicle_class)
+
+    rows = con.execute(
+        f"""
+        select v.plate, v.vehicle_class_label, k.year_of_life, k.keep_one_more_year_cost,
+               k.challenger_fipe_model, k.challenger_equivalent_annual_cost,
+               k.challenger_economic_life_years, k.savings_from_renewing
+        from mart_vehicle_keep_cost as k
+        inner join mart_vehicles as v on k.plate = v.plate
+        where k.calendar_year = ? and k.savings_from_renewing > 0 {class_filter}
+        order by k.savings_from_renewing desc, v.plate
+        """,
+        [year, *params],
+    ).fetchall()
+    not_evaluable = con.execute(
+        f"""
+        select v.plate, v.vehicle_class_label,
+               coalesce(
+                   v.not_evaluable_reason,
+                   'FIPE has no price for its FIPE Model at the age it reaches in that year.'
+               )
+        from mart_vehicles as v
+        left join mart_vehicle_keep_cost as k on v.plate = k.plate and k.calendar_year = ?
+        where k.plate is null {class_filter}
+        order by v.plate
+        """,
+        [year, *params],
+    ).fetchall()
+
+    return {
+        "year": year,
+        "fipe_snapshot_date": snapshot_date,
+        "currency": "BRL",
+        "candidates": [
+            {
+                "plate": plate,
+                "vehicle_class": label,
+                "year_of_life": int(year_of_life),
+                "keep_one_more_year_cost": float(keep),
+                "challenger": {
+                    "fipe_model": challenger_model,
+                    "equivalent_annual_cost": float(challenger_eac),
+                    "economic_life_years": int(challenger_life),
+                },
+                "savings_from_renewing": float(savings),
+            }
+            for (plate, label, year_of_life, keep, challenger_model, challenger_eac,
+                 challenger_life, savings) in rows
+        ],
+        "not_evaluable": [
+            {"plate": plate, "vehicle_class": label, "reason": reason}
+            for plate, label, reason in not_evaluable
+        ],
+    }
+
+
+def _snapshot(con) -> tuple[str, int]:
+    (snapshot_date,) = con.execute("select max(fipe_snapshot_date) from mart_vehicles").fetchone()
+    return str(snapshot_date), int(str(snapshot_date)[:4])
+
+
+def _class_filter(con, vehicle_class: str | None) -> tuple[str, list]:
+    """SQL filter on a Vehicle Class given by its name ("Heavy Truck") or key."""
+    if vehicle_class is None:
+        return "", []
+    wanted = vehicle_class.strip().lower()
+    known = con.execute(
+        "select distinct vehicle_class, vehicle_class_label from mart_vehicles"
+    ).fetchall()
+    for key, label in known:
+        if wanted in (key.lower(), label.lower()):
+            return "and v.vehicle_class = ?", [key]
+    names = ", ".join(sorted(label for _, label in known))
+    raise LookupError(f"No Vehicle Class named {vehicle_class!r} in the Fleet. Known: {names}.")

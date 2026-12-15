@@ -10,7 +10,7 @@ models:
         tests: [not_null]
       - name: fipe_snapshot_date
         tests: [not_null]
-      - name: economic_life_years
+      - name: is_evaluable
         tests: [not_null]
 
   - name: mart_vehicle_yearly_cost
