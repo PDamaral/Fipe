@@ -13,6 +13,7 @@ import pandas as pd
 
 from fipe_pipeline.snapshots import latest_snapshot
 from fleet_intelligence.assumptions import Assumptions
+from fleet_intelligence.fleet import generate_fleet
 
 DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
 
@@ -21,17 +22,22 @@ def build(
     path: str | Path,
     assumptions: Assumptions,
     fleet: list[dict] | None = None,
+    seed: int = 42,
 ) -> list[str]:
     """Load the Fleet and the assumptions into the warehouse and build every dbt model.
 
-    The warehouse must already hold a complete FIPE Snapshot. Returns the Fleet's plates.
+    The warehouse must already hold a complete FIPE Snapshot. Without an explicit `fleet`,
+    a synthetic one is generated from `seed`. Returns the Fleet's plates.
     """
     import duckdb
 
     con = duckdb.connect(str(path))
     try:
-        if latest_snapshot(con) is None:
+        snapshot = latest_snapshot(con)
+        if snapshot is None:
             raise RuntimeError("The warehouse has no FIPE Snapshot yet: crawl FIPE first.")
+        if fleet is None:
+            fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
         vehicles = pd.DataFrame(fleet)
         _replace_table(con, "fleet_vehicles", vehicles)
         _replace_table(con, "class_assumptions", _class_table(assumptions))
