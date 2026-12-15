@@ -22,7 +22,7 @@ On top of the FIPE Snapshots, a seeded synthetic Fleet (assumptions in `fleet_in
 
 ```bash
 make install
-make build    # crawl a FIPE Snapshot (Fiat, Chevrolet, VW cars) + generate the Fleet + dbt build
+make build    # crawl a FIPE Snapshot (catalog models only) + generate the Fleet + dbt build
 make serve    # MCP server over stdio
 ```
 
@@ -40,7 +40,9 @@ To use it from an MCP client (Claude Desktop, Claude Code, Cursor), point the cl
 }
 ```
 
-Tool available so far: `explain_vehicle_cost(plate)`, a Vehicle's Depreciation and Fixed Costs per year of life and its Equivalent Annual Cost.
+Tool available so far: `explain_vehicle_cost(plate)`: a Vehicle's full cost of ownership per year of life (Depreciation, fuel, Preventive and Corrective Maintenance, tires, Fixed Costs, Downtime Cost), its Equivalent Annual Cost, its Economic Life and how each cost compares with its Vehicle Class.
+
+The Fleet has 100 Vehicles across seven Vehicle Classes (Motorcycle to Heavy Truck) with five years of monthly operating history. Operating costs follow each class's cost curve, scaled by the Vehicle's own history (ADR 0008), so a Vehicle that wears faster than its class reaches its Economic Life sooner.
 
 ## Running the FIPE pipeline
 

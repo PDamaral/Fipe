@@ -69,3 +69,10 @@ def test_extract_marks_zero_km_prices():
     assert zero_km["valor"].tolist() == [19200.0]
     assert zero_km["ano_modelo"].isna().all()
     assert used["ano_modelo"].tolist() == [2023]
+
+
+def test_extract_can_keep_only_models_matching_keywords():
+    df = extract_prices(FakeClient(), "motos", brand_codes=["1"], model_keywords=["cg"])
+
+    assert set(df["modelo"]) == {"CG 160"}
+    assert len(df) == 2  # CG 160's two model years; the broken model is never requested

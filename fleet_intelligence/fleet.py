@@ -9,6 +9,7 @@ from __future__ import annotations
 import random
 import string
 
+import numpy as np
 import pandas as pd
 
 from fleet_intelligence.assumptions import Assumptions, VehicleClassAssumptions
@@ -78,3 +79,60 @@ def _new_plate(rng: random.Random, taken: set[str]) -> str:
         if plate not in taken:
             taken.add(plate)
             return plate
+
+
+def generate_history(
+    fleet: list[dict], snapshot_date: str, assumptions: Assumptions, seed: int
+) -> list[dict]:
+    """Monthly operating history for each Vehicle, over the catalog's history window (or
+    since the Vehicle's model year, if younger), up to the month before the snapshot.
+
+    Each Vehicle gets its own usage, fuel efficiency and wear: wear scales Corrective
+    Maintenance and Downtime, so some Vehicles run well above their class and some below.
+    """
+    rng = np.random.default_rng(seed)
+    end = pd.Period(snapshot_date[:7], freq="M") - 1
+    start = end - (assumptions.history_months - 1)
+    history = []
+    for vehicle in fleet:
+        c = assumptions.classes[vehicle["vehicle_class"]]
+        fuel_price = assumptions.fuel_prices[c.fuel]
+        usage = rng.normal(1.0, 0.10)
+        efficiency = rng.normal(1.0, 0.05)
+        wear = rng.lognormal(0.0, 0.30)
+        first = max(start, pd.Period(f"{vehicle['ano_modelo']}-01", freq="M"))
+        for month in pd.period_range(first, end, freq="M"):
+            t = month.year - vehicle["ano_modelo"] + 1
+            km = max(0.0, c.km_per_month * usage * rng.normal(1.0, 0.10))
+            liters = (
+                km / c.km_per_liter * (1 + c.consumption_worsening_per_year) ** (t - 1)
+                / efficiency
+            )
+            expected_corrective = (
+                km * c.corrective_cost_per_km_new * (1 + c.corrective_growth_per_year) ** (t - 1)
+                * wear
+            )
+            expected_downtime = (
+                c.downtime_days_per_year_new * (1 + c.downtime_growth_per_year) ** (t - 1)
+                / 12 * wear
+            )
+            history.append(
+                {
+                    "plate": vehicle["plate"],
+                    "month": str(month),
+                    "km": round(km, 1),
+                    "fuel_liters": round(liters, 2),
+                    "fuel_cost": round(liters * fuel_price, 2),
+                    "preventive_cost": round(
+                        km * c.preventive_cost_per_km * rng.normal(1.0, 0.10), 2
+                    ),
+                    # Repairs are lumpy: a gamma draw with the expected cost as its mean.
+                    "corrective_cost": round(
+                        rng.gamma(2.0, expected_corrective / 2.0) if expected_corrective else 0.0,
+                        2,
+                    ),
+                    "tire_cost": round(km * c.tire_cost_per_km * rng.normal(1.0, 0.10), 2),
+                    "downtime_days": float(rng.poisson(expected_downtime)),
+                }
+            )
+    return history

@@ -36,8 +36,14 @@ def extract_prices(
     vehicle_type: str,
     brand_codes: Iterable[str] | None = None,
     max_models_per_brand: int | None = None,
+    model_keywords: Iterable[str] | None = None,
 ) -> pd.DataFrame:
-    """Return one row per brand/model/year. A failing model is logged and skipped."""
+    """Return one row per brand/model/year. A failing model is logged and skipped.
+
+    `model_keywords` keeps only models whose name contains one of them (case-insensitive),
+    so a demo crawl can skip the thousands of models no Vehicle Class draws from.
+    """
+    keywords = [k.lower() for k in model_keywords] if model_keywords else None
     brands = client.brands(vehicle_type)
     if brand_codes is not None:
         wanted = {str(code) for code in brand_codes}
@@ -46,6 +52,8 @@ def extract_prices(
     records = []
     for brand in brands:
         models = client.models(vehicle_type, brand["codigo"])
+        if keywords is not None:
+            models = [m for m in models if any(k in m["nome"].lower() for k in keywords)]
         if max_models_per_brand is not None:
             models = models[:max_models_per_brand]
         for model in models:

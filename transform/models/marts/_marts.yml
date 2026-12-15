@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: mart_vehicles
-    description: Each Vehicle in the Fleet with its FIPE Model and age at the latest FIPE Snapshot.
+    description: Each Vehicle with its FIPE Model, age, Economic Life and cost factors versus its Vehicle Class.
     columns:
       - name: plate
         tests: [unique, not_null]
@@ -10,9 +10,11 @@ models:
         tests: [not_null]
       - name: fipe_snapshot_date
         tests: [not_null]
+      - name: economic_life_years
+        tests: [not_null]
 
   - name: mart_vehicle_yearly_cost
-    description: Cost of ownership per Vehicle per year of life, in R$.
+    description: Cost of ownership per Vehicle per year of life (past and projected), in R$.
     columns:
       - name: plate
         tests:
@@ -24,7 +26,7 @@ models:
         tests: [not_null]
 
   - name: mart_vehicle_equivalent_annual_cost
-    description: Equivalent Annual Cost of keeping each Vehicle for 1..age years, in R$.
+    description: Equivalent Annual Cost of keeping each Vehicle for n years, in R$.
     columns:
       - name: equivalent_annual_cost
         tests: [not_null]
