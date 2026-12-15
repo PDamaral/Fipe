@@ -20,6 +20,8 @@ select
     v.combustivel,
     v.age,
     v.snapshot_date as fipe_snapshot_date,
+    v.is_evaluable,
+    v.not_evaluable_reason,
     e.economic_life_years,
     e.economic_life_equivalent_annual_cost,
     round(f.fuel_factor, 2) as fuel_factor,

@@ -8,6 +8,7 @@ with years as (
         unnest(range(1, g.max_horizon_years + 1)) as year_of_life
     from {{ ref('int_vehicles') }} as v
     cross join {{ ref('stg_global_assumptions') }} as g
+    where v.is_evaluable
 )
 
 select

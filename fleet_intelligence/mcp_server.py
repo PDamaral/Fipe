@@ -40,6 +40,20 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return tools.explain_vehicle_cost(con, plate.strip().upper())
 
+    @server.tool(annotations=READ_ONLY)
+    def list_renewal_candidates(year: int, vehicle_class: str | None = None) -> dict:
+        """List the Renewal Candidates for a year: Vehicles (Defenders) whose cost of keeping
+        them one more year exceeds the Equivalent Annual Cost of a new Vehicle of the same
+        FIPE Model (their Challenger), biggest savings first, in BRL. Vehicles that can't be
+        evaluated are listed separately with the reason; never treat them as "keep".
+
+        Args:
+            year: the calendar year to plan, after the FIPE Snapshot's year.
+            vehicle_class: optional, such as "Heavy Truck" or "Light Utility".
+        """
+        with connect(warehouse_path) as con:
+            return tools.list_renewal_candidates(con, year, vehicle_class)
+
     return server
 
 

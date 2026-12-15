@@ -67,11 +67,11 @@ The Vehicle currently in the Fleet, considered for one more year of use.
 _Avoid_: current vehicle, old vehicle
 
 **Challenger**:
-A new (0 km) Vehicle of the same Vehicle Class that would take the Defender's place, priced by FIPE.
+A new (0 km) Vehicle of the Defender's own FIPE Model and Vehicle Class that would take its place, priced by FIPE: Renewal is like-for-like.
 _Avoid_: new vehicle, candidate
 
 **Renewal Candidate**:
-A Defender whose cost of keeping one more year exceeds the Challenger's Equivalent Annual Cost.
+A Defender whose cost of keeping one more year exceeds the Challenger's Equivalent Annual Cost. A Defender that can't be evaluated (its FIPE Model is missing from the FIPE Snapshot or has no 0 km price) is never one, and never a "keep" either.
 _Avoid_: flagged vehicle, vehicle to replace
 
 **Renewal Plan**:

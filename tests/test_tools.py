@@ -6,7 +6,7 @@ import pytest
 from fipe_pipeline.extract import COLUMNS
 from fipe_pipeline.snapshots import write_snapshot
 from fleet_intelligence.assumptions import Assumptions
-from fleet_intelligence.tools import explain_vehicle_cost
+from fleet_intelligence.tools import explain_vehicle_cost, list_renewal_candidates
 from fleet_intelligence.warehouse import build, connect
 
 duckdb = pytest.importorskip("duckdb")
@@ -302,3 +302,122 @@ def test_the_catalog_fleet_covers_every_vehicle_class_with_history(tmp_path):
     corrective = [a["cost_vs_class"]["corrective_maintenance"] for a in answers]
     assert min(corrective) < 0.9
     assert max(corrective) > 1.1
+
+
+# --- Renewal Candidates: Defender vs Challenger ------------------------------------------
+
+# A FIPE Model that FIPE no longer prices at 0 km: its Vehicles have no Challenger.
+NO_ZERO_KM = pd.DataFrame(
+    {
+        "tipo_veiculo": "carros",
+        "codigo_fipe": "002222-2",
+        "marca": "Fiat",
+        "modelo": "Fiorino Old Generation",
+        "ano_modelo": pd.array(range(2025, 2019, -1), dtype="Int64"),
+        "is_zero_km": False,
+        "combustivel": "Flex",
+        "sigla_combustivel": "F",
+        "mes_referencia": "dezembro de 2026",
+        "valor": [80_000.0, 70_000.0, 62_000.0, 56_000.0, 51_000.0, 47_000.0],
+    }
+)[COLUMNS]
+
+
+def fiorino(plate, model_year, codigo_fipe="001234-5"):
+    return {
+        "plate": plate,
+        "vehicle_class": "light_utility",
+        "codigo_fipe": codigo_fipe,
+        "combustivel": "Flex",
+        "ano_modelo": model_year,
+    }
+
+
+RENEWAL_FLEET = [
+    fiorino("RIO2A24", 2024),  # A: on its class curve
+    fiorino("LEM0N25", 2025),  # B: young, Corrective Maintenance and Downtime 2x its class
+    fiorino("OLD2B18", 2018),  # C: old but very reliable
+    fiorino("OLD3C18", 2018),  # D: old, on its class curve
+    fiorino("GONE0A20", 2020, codigo_fipe="999999-9"),  # E: FIPE Model not in the snapshot
+    fiorino("NOZK1A22", 2022, codigo_fipe="002222-2"),  # F: no 0 km price, no Challenger
+]
+RELIABLE_HISTORY = [
+    {
+        "plate": "OLD2B18",
+        "month": f"2025-{month:02d}",
+        "km": 1_000.0,
+        "fuel_liters": 140.0,
+        "fuel_cost": 840.0,
+        "preventive_cost": 100.0,
+        "corrective_cost": 250.0,
+        "tire_cost": 50.0,
+        "downtime_days": 1.0 if month <= 6 else 0.0,
+    }
+    for month in range(1, 13)
+]
+
+
+@pytest.fixture
+def renewal_warehouse(tmp_path):
+    path = tmp_path / "renewal.duckdb"
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, [FIORINO, NO_ZERO_KM])
+    con.close()
+    build(path, GOLDEN_ASSUMPTIONS, fleet=RENEWAL_FLEET, history=LEMON_HISTORY + RELIABLE_HISTORY)
+    return path
+
+
+def test_renewal_candidates_are_defenders_that_cost_more_than_their_challenger(
+    renewal_warehouse,
+):
+    # Worked by hand. Challenger: a new Fiorino on its class curve, lowest EAC 39,365.95 at
+    # 6 years. Keeping a Defender through 2027, in year of life t:
+    #   V(t-1) x 1.1 - V(t) + its operating and Fixed Costs in year t
+    #   A (2024, t=4, class curve)            35,636.03  -> keep
+    #   B (2025, t=3, corrective/downtime x2) 42,123.00  -> renew, saves  2,757.05
+    #   C (2018, t=10, very reliable history) 32,456.20  -> keep, though old and cheap
+    #   D (2018, t=10, class curve)           68,445.80  -> renew, saves 29,079.84
+    with connect(renewal_warehouse) as con:
+        answer = list_renewal_candidates(con, 2027)
+
+    assert answer["year"] == 2027
+    assert answer["fipe_snapshot_date"] == SNAPSHOT_DATE
+    assert answer["currency"] == "BRL"
+    assert [c["plate"] for c in answer["candidates"]] == ["OLD3C18", "LEM0N25"]
+    worst, young = answer["candidates"]
+    assert worst["vehicle_class"] == "Light Utility"
+    assert worst["year_of_life"] == 10
+    assert worst["keep_one_more_year_cost"] == pytest.approx(68_445.80, abs=0.01)
+    assert worst["savings_from_renewing"] == pytest.approx(29_079.84, abs=0.01)
+    assert worst["challenger"]["fipe_model"] == "Fiorino Endurance 1.4"
+    assert worst["challenger"]["equivalent_annual_cost"] == pytest.approx(39_365.95, abs=0.01)
+    assert worst["challenger"]["economic_life_years"] == 6
+    assert young["keep_one_more_year_cost"] == pytest.approx(42_123.00, abs=0.01)
+    assert young["savings_from_renewing"] == pytest.approx(2_757.05, abs=0.01)
+
+
+def test_vehicles_that_cannot_be_evaluated_are_reported_never_kept(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        answer = list_renewal_candidates(con, 2027)
+        gone = explain_vehicle_cost(con, "GONE0A20")
+
+    reasons = {v["plate"]: v["reason"] for v in answer["not_evaluable"]}
+    assert set(reasons) == {"GONE0A20", "NOZK1A22"}
+    assert "not in the latest FIPE Snapshot" in reasons["GONE0A20"]
+    assert "no Challenger" in reasons["NOZK1A22"]
+    assert gone["evaluable"] is False
+    assert "not in the latest FIPE Snapshot" in gone["reason"]
+
+
+def test_renewal_candidates_can_be_filtered_by_vehicle_class(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        light = list_renewal_candidates(con, 2027, vehicle_class="light utility")
+        with pytest.raises(LookupError, match="Light Utility"):
+            list_renewal_candidates(con, 2027, vehicle_class="Heavy Truck")
+
+    assert [c["plate"] for c in light["candidates"]] == ["OLD3C18", "LEM0N25"]
+
+
+def test_renewals_are_only_planned_after_the_fipe_snapshot(renewal_warehouse):
+    with connect(renewal_warehouse) as con, pytest.raises(ValueError, match="2027 or later"):
+        list_renewal_candidates(con, 2026)
