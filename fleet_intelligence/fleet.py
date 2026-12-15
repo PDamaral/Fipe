@@ -136,3 +136,33 @@ def generate_history(
                 }
             )
     return history
+
+
+def generate_implements(
+    fleet: list[dict], snapshot_date: str, assumptions: Assumptions, seed: int
+) -> list[dict]:
+    """Implements on the Fleet's Vehicles. Most came with their Vehicle; some were moved onto
+    it from an earlier chassis, so an Implement can be older than the Vehicle carrying it."""
+    rng = np.random.default_rng(seed)
+    snapshot_year = int(snapshot_date[:4])
+    implements = []
+    for key in sorted(assumptions.implements):
+        implement = assumptions.implements[key]
+        prefix = "".join(word[0] for word in implement.label.split()).upper()
+        for vehicle in fleet:
+            if vehicle["vehicle_class"] not in implement.vehicle_classes:
+                continue
+            if rng.random() >= implement.share_of_vehicles:
+                continue
+            installed = vehicle["ano_modelo"]
+            if rng.random() < 0.3:
+                installed -= int(rng.integers(1, 5))  # moved from a previous chassis
+            implements.append(
+                {
+                    "implement_id": f"{prefix}-{len(implements) + 1:03d}",
+                    "plate": vehicle["plate"],
+                    "implement_type": key,
+                    "installed_year": min(installed, snapshot_year),
+                }
+            )
+    return implements
