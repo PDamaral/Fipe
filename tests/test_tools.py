@@ -89,3 +89,49 @@ def test_explains_a_vehicles_yearly_cost_and_equivalent_annual_cost(warehouse):
         {"year_of_life": 2, "depreciation": 10_000.0, "fixed_costs": 7_850.0, "total": 17_850.0},
     ]
     assert answer["equivalent_annual_cost"] == pytest.approx(30_461.90, abs=0.01)
+
+
+def test_unknown_plate_is_reported_not_invented(warehouse):
+    build(warehouse, GOLDEN_ASSUMPTIONS, fleet=GOLDEN_FLEET)
+
+    with connect(warehouse) as con, pytest.raises(LookupError, match="XYZ9Z99"):
+        explain_vehicle_cost(con, "XYZ9Z99")
+
+
+STRADA = FIORINO.assign(codigo_fipe="005678-9", modelo="Strada Endurance 1.3")
+SEEDED_ASSUMPTIONS = Assumptions.from_dict(
+    {
+        "discount_rate": 0.10,
+        "classes": {
+            "light_utility": {
+                **GOLDEN_ASSUMPTIONS.classes["light_utility"].__dict__,
+                "fipe_model_keywords": ["Fiorino", "Strada"],
+                "fleet_size": 6,
+            }
+        },
+    }
+)
+
+
+def seeded_warehouse(path, seed):
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, [FIORINO, STRADA])
+    con.close()
+    return path, build(path, SEEDED_ASSUMPTIONS, seed=seed)
+
+
+def test_a_seeded_fleet_is_reproducible_and_every_vehicle_is_explainable(tmp_path):
+    path, plates = seeded_warehouse(tmp_path / "first.duckdb", seed=7)
+    _, same_seed_plates = seeded_warehouse(tmp_path / "second.duckdb", seed=7)
+
+    assert len(plates) == 6
+    assert len(set(plates)) == 6
+    assert plates == same_seed_plates
+
+    with connect(path) as con:
+        for plate in plates:
+            answer = explain_vehicle_cost(con, plate)
+            assert answer["fipe_model"]["model"] in {"Fiorino Endurance 1.4", "Strada Endurance 1.3"}
+            assert 1 <= answer["age"] <= 3
+            assert len(answer["yearly_costs"]) == answer["age"]
+            assert answer["equivalent_annual_cost"] > 0
