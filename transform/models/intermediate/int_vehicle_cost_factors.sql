@@ -1,10 +1,41 @@
--- How each Vehicle's costs compare with its Vehicle Class curve, per cost component.
--- 1.0 everywhere until the Vehicle has history.
+-- How each Vehicle's costs compare with its Vehicle Class curve, per cost component
+-- (ADR 0008): observed cost over the months of history divided by what the class curve
+-- expects for those same months (one twelfth of the yearly curve at that year of life).
+-- A Vehicle without history, or a component the class expects nothing of, stays at 1.0.
+with history as (
+    select
+        h.*,
+        v.vehicle_class,
+        h.calendar_year - v.ano_modelo + 1 as year_of_life
+    from {{ ref('stg_vehicle_monthly_history') }} as h
+    inner join {{ ref('int_vehicles') }} as v on h.plate = v.plate
+),
+
+compared as (
+    select
+        h.plate,
+        sum(h.fuel_cost) as fuel_observed,
+        sum(c.fuel / 12) as fuel_expected,
+        sum(h.preventive_cost) as preventive_observed,
+        sum(c.preventive_maintenance / 12) as preventive_expected,
+        sum(h.corrective_cost) as corrective_observed,
+        sum(c.corrective_maintenance / 12) as corrective_expected,
+        sum(h.tire_cost) as tires_observed,
+        sum(c.tires / 12) as tires_expected,
+        sum(h.downtime_days) as downtime_observed,
+        sum(c.downtime_days / 12) as downtime_expected
+    from history as h
+    inner join {{ ref('int_class_cost_curve') }} as c
+        on h.vehicle_class = c.vehicle_class and h.year_of_life = c.year_of_life
+    group by h.plate
+)
+
 select
-    plate,
-    1.0 as fuel_factor,
-    1.0 as preventive_factor,
-    1.0 as corrective_factor,
-    1.0 as tires_factor,
-    1.0 as downtime_factor
-from {{ ref('int_vehicles') }}
+    v.plate,
+    coalesce(fuel_observed / nullif(fuel_expected, 0), 1.0) as fuel_factor,
+    coalesce(preventive_observed / nullif(preventive_expected, 0), 1.0) as preventive_factor,
+    coalesce(corrective_observed / nullif(corrective_expected, 0), 1.0) as corrective_factor,
+    coalesce(tires_observed / nullif(tires_expected, 0), 1.0) as tires_factor,
+    coalesce(downtime_observed / nullif(downtime_expected, 0), 1.0) as downtime_factor
+from {{ ref('int_vehicles') }} as v
+left join compared as c on v.plate = c.plate

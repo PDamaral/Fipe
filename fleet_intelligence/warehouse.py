@@ -15,6 +15,17 @@ from fipe_pipeline.snapshots import latest_snapshot
 from fleet_intelligence.assumptions import Assumptions
 from fleet_intelligence.fleet import generate_fleet
 
+HISTORY_COLUMNS = {
+    "plate": "string",
+    "month": "string",
+    "km": "float64",
+    "fuel_liters": "float64",
+    "fuel_cost": "float64",
+    "preventive_cost": "float64",
+    "corrective_cost": "float64",
+    "tire_cost": "float64",
+    "downtime_days": "float64",
+}
 DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
 
 
@@ -22,12 +33,14 @@ def build(
     path: str | Path,
     assumptions: Assumptions,
     fleet: list[dict] | None = None,
+    history: list[dict] | None = None,
     seed: int = 42,
 ) -> list[str]:
     """Load the Fleet and the assumptions into the warehouse and build every dbt model.
 
     The warehouse must already hold a complete FIPE Snapshot. Without an explicit `fleet`,
-    a synthetic one is generated from `seed`. Returns the Fleet's plates.
+    a synthetic one is generated from `seed`. `history` is the Fleet's monthly operating
+    history; an explicit Fleet without it has none. Returns the Fleet's plates.
     """
     import duckdb
 
@@ -40,6 +53,9 @@ def build(
             fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
         vehicles = pd.DataFrame(fleet)
         _replace_table(con, "fleet_vehicles", vehicles)
+        _replace_table(
+            con, "vehicle_monthly_history", pd.DataFrame(history or [], columns=list(HISTORY_COLUMNS)).astype(HISTORY_COLUMNS)
+        )
         _replace_table(con, "class_assumptions", _class_table(assumptions))
         _replace_table(
             con,

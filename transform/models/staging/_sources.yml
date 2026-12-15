@@ -11,3 +11,4 @@ sources:
       - name: class_assumptions
       - name: global_assumptions
       - name: fuel_prices
+      - name: vehicle_monthly_history
