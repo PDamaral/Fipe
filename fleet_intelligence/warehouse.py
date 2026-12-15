@@ -1,0 +1,104 @@
+"""Build the DuckDB warehouse: load the Fleet and the assumptions, then run dbt (ADR 0004)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pandas as pd
+
+from fipe_pipeline.snapshots import latest_snapshot
+from fleet_intelligence.assumptions import Assumptions
+from fleet_intelligence.fleet import generate_fleet
+
+DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
+
+
+def build(
+    path: str | Path,
+    assumptions: Assumptions,
+    fleet: list[dict] | None = None,
+    seed: int = 42,
+) -> list[str]:
+    """Load the Fleet and the assumptions into the warehouse and build every dbt model.
+
+    The warehouse must already hold a complete FIPE Snapshot. Without an explicit `fleet`,
+    a synthetic one is generated from `seed`. Returns the Fleet's plates.
+    """
+    import duckdb
+
+    con = duckdb.connect(str(path))
+    try:
+        snapshot = latest_snapshot(con)
+        if snapshot is None:
+            raise RuntimeError("The warehouse has no FIPE Snapshot yet: crawl FIPE first.")
+        if fleet is None:
+            fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
+        vehicles = pd.DataFrame(fleet)
+        _replace_table(con, "fleet_vehicles", vehicles)
+        _replace_table(con, "class_assumptions", _class_table(assumptions))
+        _replace_table(
+            con, "global_assumptions", pd.DataFrame([{"discount_rate": assumptions.discount_rate}])
+        )
+    finally:
+        con.close()
+
+    _run_dbt(path)
+    return vehicles["plate"].tolist()
+
+
+@contextmanager
+def connect(path: str | Path) -> Iterator:
+    """Read-only connection to a built warehouse."""
+    import duckdb
+
+    con = duckdb.connect(str(path), read_only=True)
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def _class_table(assumptions: Assumptions) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "vehicle_class": c.key,
+                "label": c.label,
+                "ipva_rate": c.ipva_rate,
+                "insurance_rate": c.insurance_rate,
+                "licensing_cost": c.licensing_cost,
+            }
+            for c in assumptions.classes.values()
+        ]
+    )
+
+
+def _replace_table(con, name: str, frame: pd.DataFrame) -> None:
+    con.register("_frame", frame)
+    try:
+        con.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM _frame")
+    finally:
+        con.unregister("_frame")
+
+
+def _run_dbt(path: str | Path) -> None:
+    """Run `dbt build` in its own process.
+
+    dbt-duckdb keeps its connection open for the life of the process, which would lock the
+    warehouse file against the read-only connections the tools open afterwards.
+    """
+    command = [
+        sys.executable, "-c", "from dbt.cli.main import cli; cli()",
+        "build",
+        "--project-dir", str(DBT_PROJECT),
+        "--profiles-dir", str(DBT_PROJECT),
+    ]
+    env = {**os.environ, "FLEET_WAREHOUSE_PATH": str(Path(path).resolve())}
+    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"dbt build failed:\n{result.stdout[-4000:]}{result.stderr[-2000:]}")

@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Tables written by Python before dbt runs (FIPE Snapshots, the Fleet, the assumptions catalog).
+    schema: main
+    tables:
+      - name: fipe_prices
+      - name: fipe_snapshots
+      - name: fleet_vehicles
+      - name: class_assumptions
+      - name: global_assumptions

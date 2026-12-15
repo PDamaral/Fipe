@@ -3,3 +3,11 @@ __pycache__/
 .ruff_cache/
 *.csv.gz
 .venv/
+
+# dbt
+transform/target/
+transform/logs/
+transform/dbt_packages/
+*.duckdb
+*.duckdb.wal
+data/
