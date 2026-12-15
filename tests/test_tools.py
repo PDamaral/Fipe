@@ -75,7 +75,18 @@ GOLDEN_CATALOG["implements"] = {
         "maintenance_growth_per_year": 0.25,
         "transfer_cost": 4_000.0,
         "resale_factor": 0.5,
-    }
+    },
+    "tail_lift": {
+        "label": "Tail Lift",
+        "vehicle_classes": ["light_utility"],
+        "share_of_vehicles": 0.0,
+        "new_price": 20_000.0,
+        "useful_life_years": 5,
+        "maintenance_rate": 0.02,
+        "maintenance_growth_per_year": 0.10,
+        "transfer_cost": 1_500.0,
+        "resale_factor": 0.4,
+    },
 }
 GOLDEN_ASSUMPTIONS = Assumptions.from_dict(GOLDEN_CATALOG)
 
@@ -377,6 +388,9 @@ RENEWAL_IMPLEMENTS = [
     # Moved onto D in 2019; at Renewal in 2027 it is 8 of its 10 years old.
     {"implement_id": "BOX-002", "plate": "OLD3C18", "implement_type": "refrigerated_box",
      "installed_year": 2019},
+    # On D since 2020: at Renewal in 2027 it is 7 years into a 5-year life.
+    {"implement_id": "LIFT-001", "plate": "OLD3C18", "implement_type": "tail_lift",
+     "installed_year": 2020},
 ]
 
 
@@ -472,8 +486,38 @@ def test_renewal_says_whether_to_transfer_each_implement_or_buy_new(renewal_ware
     assert young_box["new_equivalent_annual_cost"] == pytest.approx(14_824.12, abs=0.01)
     assert young_box["savings"] == pytest.approx(3_317.64, abs=0.01)
 
-    (old_box,) = candidates["OLD3C18"]["implements"]
+    old_box, _ = candidates["OLD3C18"]["implements"]
     assert old_box["age"] == 8
     assert old_box["decision"] == "buy new"
     assert old_box["transfer_equivalent_annual_cost"] == pytest.approx(17_767.98, abs=0.01)
     assert old_box["savings"] == pytest.approx(2_943.86, abs=0.01)
+
+
+def test_an_implement_past_its_useful_life_must_be_replaced(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        candidates = {c["plate"]: c for c in list_renewal_candidates(con, 2027)["candidates"]}
+
+    _, lift = candidates["OLD3C18"]["implements"]
+    assert lift["implement_id"] == "LIFT-001"
+    assert lift["age"] == 7
+    assert lift["decision"] == "buy new"
+    assert lift["transfer_equivalent_annual_cost"] is None
+    assert "can't be transferred" in lift["note"]
+
+
+def test_implement_costs_are_tracked_apart_from_the_vehicle(renewal_warehouse):
+    # B's box today (2026): 1 year old. Book value 60,000 x (1 - 1/10) = 54,000;
+    # maintenance this year 60,000 x 3% x 1.25 = 2,250. B's own costs don't include it.
+    with connect(renewal_warehouse) as con:
+        lemon = explain_vehicle_cost(con, "LEM0N25")
+
+    assert lemon["implements"] == [
+        {
+            "implement_id": "BOX-001",
+            "implement": "Refrigerated Box",
+            "age": 1,
+            "book_value": 54_000.0,
+            "maintenance_this_year": 2_250.0,
+        }
+    ]
+    assert lemon["yearly_costs"][0]["total"] == 39_200.0
