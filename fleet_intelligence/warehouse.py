@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -79,23 +81,18 @@ def _replace_table(con, name: str, frame: pd.DataFrame) -> None:
 
 
 def _run_dbt(path: str | Path) -> None:
-    from dbt.cli.main import dbtRunner
+    """Run `dbt build` in its own process.
 
-    previous = os.environ.get("FLEET_WAREHOUSE_PATH")
-    os.environ["FLEET_WAREHOUSE_PATH"] = str(path)
-    try:
-        result = dbtRunner().invoke(
-            [
-                "build",
-                "--project-dir", str(DBT_PROJECT),
-                "--profiles-dir", str(DBT_PROJECT),
-                "--quiet",
-            ]
-        )
-    finally:
-        if previous is None:
-            os.environ.pop("FLEET_WAREHOUSE_PATH", None)
-        else:
-            os.environ["FLEET_WAREHOUSE_PATH"] = previous
-    if not result.success:
-        raise RuntimeError(f"dbt build failed: {result.exception or 'see dbt logs'}")
+    dbt-duckdb keeps its connection open for the life of the process, which would lock the
+    warehouse file against the read-only connections the tools open afterwards.
+    """
+    command = [
+        sys.executable, "-c", "from dbt.cli.main import cli; cli()",
+        "build",
+        "--project-dir", str(DBT_PROJECT),
+        "--profiles-dir", str(DBT_PROJECT),
+    ]
+    env = {**os.environ, "FLEET_WAREHOUSE_PATH": str(Path(path).resolve())}
+    result = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"dbt build failed:\n{result.stdout[-4000:]}{result.stderr[-2000:]}")
