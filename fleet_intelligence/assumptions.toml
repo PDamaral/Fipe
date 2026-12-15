@@ -1,0 +1,25 @@
+# Fleet Intelligence assumptions catalog.
+#
+# Every number here starts from a public reference (cited next to it) and MUST be tuned to
+# the business using it: fleet profile, region, insurance contract, maintenance policy.
+# Fitting these values to a real fleet is the user's call (ADR 0002).
+
+# The company's yearly cost of capital, used to bring future costs to present value.
+# Reference: in the range of Brazilian corporate funding costs; tune to your own WACC.
+discount_rate = 0.12
+
+[classes.light_utility]
+label = "Light Utility"
+fipe_vehicle_type = "carros"
+# FIPE Models the synthetic Fleet draws from for this Vehicle Class.
+fipe_model_keywords = ["Fiorino", "Strada", "Saveiro", "Montana"]
+fleet_size = 20
+age_range = [1, 8]
+# IPVA-SP 2026: 2% for single-cab pickups ("caminhonetes cabine simples"), 4% for cars.
+# Source: Sefaz-SP rates as reported by motorshow.com.br / timesbrasil.com.br (2026).
+ipva_rate = 0.02
+# Insurance: 3% to 8% of the FIPE value per year depending on profile and region.
+# Source: seguroauto.org, "Quanto custa um seguro auto em 2026". Fleet policies usually cost less.
+insurance_rate = 0.05
+# Detran-SP 2026 licensing fee, the same for every vehicle. Source: Detran-SP via sbtnews.sbt.com.br.
+licensing_cost = 174.08

@@ -1,0 +1,101 @@
+"""Build the DuckDB warehouse: load the Fleet and the assumptions, then run dbt (ADR 0004)."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pandas as pd
+
+from fipe_pipeline.snapshots import latest_snapshot
+from fleet_intelligence.assumptions import Assumptions
+
+DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
+
+
+def build(
+    path: str | Path,
+    assumptions: Assumptions,
+    fleet: list[dict] | None = None,
+) -> list[str]:
+    """Load the Fleet and the assumptions into the warehouse and build every dbt model.
+
+    The warehouse must already hold a complete FIPE Snapshot. Returns the Fleet's plates.
+    """
+    import duckdb
+
+    con = duckdb.connect(str(path))
+    try:
+        if latest_snapshot(con) is None:
+            raise RuntimeError("The warehouse has no FIPE Snapshot yet: crawl FIPE first.")
+        vehicles = pd.DataFrame(fleet)
+        _replace_table(con, "fleet_vehicles", vehicles)
+        _replace_table(con, "class_assumptions", _class_table(assumptions))
+        _replace_table(
+            con, "global_assumptions", pd.DataFrame([{"discount_rate": assumptions.discount_rate}])
+        )
+    finally:
+        con.close()
+
+    _run_dbt(path)
+    return vehicles["plate"].tolist()
+
+
+@contextmanager
+def connect(path: str | Path) -> Iterator:
+    """Read-only connection to a built warehouse."""
+    import duckdb
+
+    con = duckdb.connect(str(path), read_only=True)
+    try:
+        yield con
+    finally:
+        con.close()
+
+
+def _class_table(assumptions: Assumptions) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "vehicle_class": c.key,
+                "label": c.label,
+                "ipva_rate": c.ipva_rate,
+                "insurance_rate": c.insurance_rate,
+                "licensing_cost": c.licensing_cost,
+            }
+            for c in assumptions.classes.values()
+        ]
+    )
+
+
+def _replace_table(con, name: str, frame: pd.DataFrame) -> None:
+    con.register("_frame", frame)
+    try:
+        con.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM _frame")
+    finally:
+        con.unregister("_frame")
+
+
+def _run_dbt(path: str | Path) -> None:
+    from dbt.cli.main import dbtRunner
+
+    previous = os.environ.get("FLEET_WAREHOUSE_PATH")
+    os.environ["FLEET_WAREHOUSE_PATH"] = str(path)
+    try:
+        result = dbtRunner().invoke(
+            [
+                "build",
+                "--project-dir", str(DBT_PROJECT),
+                "--profiles-dir", str(DBT_PROJECT),
+                "--quiet",
+            ]
+        )
+    finally:
+        if previous is None:
+            os.environ.pop("FLEET_WAREHOUSE_PATH", None)
+        else:
+            os.environ["FLEET_WAREHOUSE_PATH"] = previous
+    if not result.success:
+        raise RuntimeError(f"dbt build failed: {result.exception or 'see dbt logs'}")

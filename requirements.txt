@@ -1,4 +1,7 @@
-# Runtime deps for the pipeline package (Airflow itself comes from your Airflow image)
+# Runtime deps (Airflow itself comes from your Airflow image)
 pandas>=2.0
 requests>=2.31
 duckdb>=1.1
+dbt-duckdb>=1.9
+mcp>=1.2
+matplotlib>=3.8
