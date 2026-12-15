@@ -142,6 +142,71 @@ def test_explains_a_vehicles_full_cost_and_economic_life(warehouse):
     }
 
 
+# B: same FIPE Model, one year old (model year 2025), with a year of history in which it
+# ran exactly the class mileage, fuel, preventive and tire costs, but twice the class's
+# Corrective Maintenance (300 vs 150 a month) and Downtime (8 days vs 4 in the year).
+LEMON_FLEET = [
+    *GOLDEN_FLEET,
+    {
+        "plate": "LEM0N25",
+        "vehicle_class": "light_utility",
+        "codigo_fipe": "001234-5",
+        "combustivel": "Flex",
+        "ano_modelo": 2025,
+    },
+]
+LEMON_HISTORY = [
+    {
+        "plate": "LEM0N25",
+        "month": f"2025-{month:02d}",
+        "km": 1_000.0,
+        "fuel_liters": 100.0,
+        "fuel_cost": 600.0,
+        "preventive_cost": 100.0,
+        "corrective_cost": 300.0,
+        "tire_cost": 50.0,
+        "downtime_days": 1.0 if month <= 8 else 0.0,
+    }
+    for month in range(1, 13)
+]
+
+
+def test_a_vehicle_that_wears_faster_than_its_class_reaches_economic_life_sooner(warehouse):
+    # Worked by hand with the class curve scaled by B's factors (corrective x2, downtime x2):
+    # EAC(n) for n = 1..10 is lowest at n = 4 (44,785.12); A, on the class curve, at n = 6.
+    # B has completed 1 year: 15,000 + 7,200 + 1,200 + 3,600 + 600 + 9,200 + 2,400 = 39,200.
+    build(warehouse, GOLDEN_ASSUMPTIONS, fleet=LEMON_FLEET, history=LEMON_HISTORY)
+
+    with connect(warehouse) as con:
+        lemon = explain_vehicle_cost(con, "LEM0N25")
+        normal = explain_vehicle_cost(con, "RIO2A24")
+
+    assert lemon["cost_vs_class"] == {
+        "fuel": 1.0,
+        "preventive_maintenance": 1.0,
+        "corrective_maintenance": 2.0,
+        "tires": 1.0,
+        "downtime": 2.0,
+    }
+    assert lemon["yearly_costs"] == [
+        {
+            "year_of_life": 1,
+            "depreciation": 15_000.0,
+            "fuel": 7_200.0,
+            "preventive_maintenance": 1_200.0,
+            "corrective_maintenance": 3_600.0,
+            "tires": 600.0,
+            "fixed_costs": 9_200.0,
+            "downtime_cost": 2_400.0,
+            "total": 39_200.0,
+        }
+    ]
+    assert lemon["equivalent_annual_cost"] == pytest.approx(49_200.00, abs=0.01)
+    assert lemon["economic_life"]["years"] == 4
+    assert lemon["economic_life"]["equivalent_annual_cost"] == pytest.approx(44_785.12, abs=0.01)
+    assert normal["economic_life"]["years"] == 6
+
+
 def test_unknown_plate_is_reported_not_invented(warehouse):
     build(warehouse, GOLDEN_ASSUMPTIONS, fleet=GOLDEN_FLEET)
 
