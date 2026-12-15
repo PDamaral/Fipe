@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 CATALOG = Path(__file__).with_name("assumptions.toml")
@@ -42,12 +42,34 @@ class VehicleClassAssumptions:
 
 
 @dataclass(frozen=True)
+class ImplementAssumptions:
+    key: str
+    label: str
+    vehicle_classes: tuple[str, ...]
+    share_of_vehicles: float
+    new_price: float
+    useful_life_years: int
+    maintenance_rate: float
+    maintenance_growth_per_year: float
+    transfer_cost: float
+    resale_factor: float
+
+    def as_row(self) -> dict:
+        row = asdict(self)
+        row.pop("vehicle_classes")
+        row.pop("share_of_vehicles")
+        row["implement_type"] = row.pop("key")
+        return row
+
+
+@dataclass(frozen=True)
 class Assumptions:
     discount_rate: float
     max_horizon_years: int
     history_months: int
     fuel_prices: dict[str, float]
     classes: dict[str, VehicleClassAssumptions]
+    implements: dict[str, ImplementAssumptions] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path = CATALOG) -> Assumptions:
@@ -65,7 +87,28 @@ class Assumptions:
         unknown_fuels = {c.fuel for c in classes.values()} - set(raw["fuel_prices"])
         if unknown_fuels:
             raise ValueError(f"No fuel price for {sorted(unknown_fuels)} in the catalog.")
+        implements = {
+            key: ImplementAssumptions(
+                key=key,
+                label=values["label"],
+                vehicle_classes=tuple(values["vehicle_classes"]),
+                share_of_vehicles=float(values["share_of_vehicles"]),
+                new_price=float(values["new_price"]),
+                useful_life_years=int(values["useful_life_years"]),
+                maintenance_rate=float(values["maintenance_rate"]),
+                maintenance_growth_per_year=float(values["maintenance_growth_per_year"]),
+                transfer_cost=float(values["transfer_cost"]),
+                resale_factor=float(values["resale_factor"]),
+            )
+            for key, values in raw.get("implements", {}).items()
+        }
+        unknown_classes = {
+            c for i in implements.values() for c in i.vehicle_classes if c not in classes
+        }
+        if unknown_classes:
+            raise ValueError(f"Implements refer to unknown Vehicle Classes {sorted(unknown_classes)}.")
         return cls(
+            implements=implements,
             discount_rate=float(raw["discount_rate"]),
             max_horizon_years=int(raw["max_horizon_years"]),
             history_months=int(raw["history_months"]),

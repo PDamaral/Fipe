@@ -181,3 +181,31 @@ rental_day_rate = 1500.0
 ipva_rate = 0.015
 insurance_rate = 0.035
 licensing_cost = 174.08
+
+# Implements: equipment mounted on a Vehicle that FIPE does not price. Costed on their own
+# (straight-line book value over their useful life; maintenance as a share of the new price,
+# growing with age). At Renewal, transferring an Implement to the new Vehicle is compared with
+# buying a new one: transferring forgoes its resale value (used Implements resell below book)
+# and costs the transfer. All values illustrative: tune to your suppliers and body builders.
+
+[implements.refrigerated_box]
+label = "Refrigerated Box"
+vehicle_classes = ["van", "vuc", "medium_truck"]
+share_of_vehicles = 0.3
+new_price = 60000.0
+useful_life_years = 10
+maintenance_rate = 0.03
+maintenance_growth_per_year = 0.25
+transfer_cost = 4000.0
+resale_factor = 0.5
+
+[implements.tail_lift]
+label = "Tail Lift"
+vehicle_classes = ["vuc", "medium_truck"]
+share_of_vehicles = 0.3
+new_price = 35000.0
+useful_life_years = 12
+maintenance_rate = 0.02
+maintenance_growth_per_year = 0.15
+transfer_cost = 2500.0
+resale_factor = 0.4

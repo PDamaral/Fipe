@@ -13,7 +13,7 @@ import pandas as pd
 
 from fipe_pipeline.snapshots import latest_snapshot
 from fleet_intelligence.assumptions import Assumptions
-from fleet_intelligence.fleet import generate_fleet, generate_history
+from fleet_intelligence.fleet import generate_fleet, generate_history, generate_implements
 
 HISTORY_COLUMNS = {
     "plate": "string",
@@ -26,6 +26,22 @@ HISTORY_COLUMNS = {
     "tire_cost": "float64",
     "downtime_days": "float64",
 }
+IMPLEMENT_COLUMNS = {
+    "implement_id": "string",
+    "plate": "string",
+    "implement_type": "string",
+    "installed_year": "int64",
+}
+IMPLEMENT_ASSUMPTION_COLUMNS = {
+    "implement_type": "string",
+    "label": "string",
+    "new_price": "float64",
+    "useful_life_years": "int64",
+    "maintenance_rate": "float64",
+    "maintenance_growth_per_year": "float64",
+    "transfer_cost": "float64",
+    "resale_factor": "float64",
+}
 DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
 
 
@@ -34,6 +50,7 @@ def build(
     assumptions: Assumptions,
     fleet: list[dict] | None = None,
     history: list[dict] | None = None,
+    implements: list[dict] | None = None,
     seed: int = 42,
 ) -> list[str]:
     """Load the Fleet and the assumptions into the warehouse and build every dbt model.
@@ -52,12 +69,28 @@ def build(
         if fleet is None:
             fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
             history = generate_history(fleet, snapshot.date, assumptions, seed)
+            implements = generate_implements(fleet, snapshot.date, assumptions, seed)
         vehicles = pd.DataFrame(fleet)
         _replace_table(con, "fleet_vehicles", vehicles)
         _replace_table(
             con, "vehicle_monthly_history", pd.DataFrame(history or [], columns=list(HISTORY_COLUMNS)).astype(HISTORY_COLUMNS)
         )
+        _replace_table(
+            con,
+            "fleet_implements",
+            pd.DataFrame(implements or [], columns=list(IMPLEMENT_COLUMNS)).astype(
+                IMPLEMENT_COLUMNS
+            ),
+        )
         _replace_table(con, "class_assumptions", _class_table(assumptions))
+        _replace_table(
+            con,
+            "implement_assumptions",
+            pd.DataFrame(
+                [i.as_row() for i in assumptions.implements.values()],
+                columns=list(IMPLEMENT_ASSUMPTION_COLUMNS),
+            ).astype(IMPLEMENT_ASSUMPTION_COLUMNS),
+        )
         _replace_table(
             con,
             "fuel_prices",

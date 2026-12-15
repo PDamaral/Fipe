@@ -64,6 +64,30 @@ GOLDEN_CATALOG = {
         }
     },
 }
+GOLDEN_CATALOG["implements"] = {
+    "refrigerated_box": {
+        "label": "Refrigerated Box",
+        "vehicle_classes": ["light_utility"],
+        "share_of_vehicles": 1.0,
+        "new_price": 60_000.0,
+        "useful_life_years": 10,
+        "maintenance_rate": 0.03,
+        "maintenance_growth_per_year": 0.25,
+        "transfer_cost": 4_000.0,
+        "resale_factor": 0.5,
+    },
+    "tail_lift": {
+        "label": "Tail Lift",
+        "vehicle_classes": ["light_utility"],
+        "share_of_vehicles": 0.0,
+        "new_price": 20_000.0,
+        "useful_life_years": 5,
+        "maintenance_rate": 0.02,
+        "maintenance_growth_per_year": 0.10,
+        "transfer_cost": 1_500.0,
+        "resale_factor": 0.4,
+    },
+}
 GOLDEN_ASSUMPTIONS = Assumptions.from_dict(GOLDEN_CATALOG)
 
 GOLDEN_FLEET = [
@@ -357,13 +381,32 @@ RELIABLE_HISTORY = [
 ]
 
 
+RENEWAL_IMPLEMENTS = [
+    # On B since new; at Renewal in 2027 it is 2 of its 10 years old.
+    {"implement_id": "BOX-001", "plate": "LEM0N25", "implement_type": "refrigerated_box",
+     "installed_year": 2025},
+    # Moved onto D in 2019; at Renewal in 2027 it is 8 of its 10 years old.
+    {"implement_id": "BOX-002", "plate": "OLD3C18", "implement_type": "refrigerated_box",
+     "installed_year": 2019},
+    # On D since 2020: at Renewal in 2027 it is 7 years into a 5-year life.
+    {"implement_id": "LIFT-001", "plate": "OLD3C18", "implement_type": "tail_lift",
+     "installed_year": 2020},
+]
+
+
 @pytest.fixture
 def renewal_warehouse(tmp_path):
     path = tmp_path / "renewal.duckdb"
     con = duckdb.connect(str(path))
     write_snapshot(con, SNAPSHOT_DATE, [FIORINO, NO_ZERO_KM])
     con.close()
-    build(path, GOLDEN_ASSUMPTIONS, fleet=RENEWAL_FLEET, history=LEMON_HISTORY + RELIABLE_HISTORY)
+    build(
+        path,
+        GOLDEN_ASSUMPTIONS,
+        fleet=RENEWAL_FLEET,
+        history=LEMON_HISTORY + RELIABLE_HISTORY,
+        implements=RENEWAL_IMPLEMENTS,
+    )
     return path
 
 
@@ -421,3 +464,60 @@ def test_renewal_candidates_can_be_filtered_by_vehicle_class(renewal_warehouse):
 def test_renewals_are_only_planned_after_the_fipe_snapshot(renewal_warehouse):
     with connect(renewal_warehouse) as con, pytest.raises(ValueError, match="2027 or later"):
         list_renewal_candidates(con, 2026)
+
+
+def test_renewal_says_whether_to_transfer_each_implement_or_buy_new(renewal_warehouse):
+    # Worked by hand. Refrigerated Box: new 60,000, 10-year life, maintenance 3% of the new
+    # price x 1.25^age a year, transfer 4,000, used boxes resell at 50% of book value.
+    #   Buy new: EAC over 10 years                                      14,824.12
+    #   Transfer at age a: (resale forgone + 4,000 + maintenance over the remaining years)
+    #     annuitized over the remaining 10 - a years
+    #     B's box, age 2:  11,506.49 -> transfer, saves 3,317.64
+    #     D's box, age 8:  17,767.98 -> buy new,  saves 2,943.86
+    with connect(renewal_warehouse) as con:
+        candidates = {c["plate"]: c for c in list_renewal_candidates(con, 2027)["candidates"]}
+
+    (young_box,) = candidates["LEM0N25"]["implements"]
+    assert young_box["implement_id"] == "BOX-001"
+    assert young_box["implement"] == "Refrigerated Box"
+    assert young_box["age"] == 2
+    assert young_box["decision"] == "transfer"
+    assert young_box["transfer_equivalent_annual_cost"] == pytest.approx(11_506.49, abs=0.01)
+    assert young_box["new_equivalent_annual_cost"] == pytest.approx(14_824.12, abs=0.01)
+    assert young_box["savings"] == pytest.approx(3_317.64, abs=0.01)
+
+    old_box, _ = candidates["OLD3C18"]["implements"]
+    assert old_box["age"] == 8
+    assert old_box["decision"] == "buy new"
+    assert old_box["transfer_equivalent_annual_cost"] == pytest.approx(17_767.98, abs=0.01)
+    assert old_box["savings"] == pytest.approx(2_943.86, abs=0.01)
+
+
+def test_an_implement_past_its_useful_life_must_be_replaced(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        candidates = {c["plate"]: c for c in list_renewal_candidates(con, 2027)["candidates"]}
+
+    _, lift = candidates["OLD3C18"]["implements"]
+    assert lift["implement_id"] == "LIFT-001"
+    assert lift["age"] == 7
+    assert lift["decision"] == "buy new"
+    assert lift["transfer_equivalent_annual_cost"] is None
+    assert "can't be transferred" in lift["note"]
+
+
+def test_implement_costs_are_tracked_apart_from_the_vehicle(renewal_warehouse):
+    # B's box today (2026): 1 year old. Book value 60,000 x (1 - 1/10) = 54,000;
+    # maintenance this year 60,000 x 3% x 1.25 = 2,250. B's own costs don't include it.
+    with connect(renewal_warehouse) as con:
+        lemon = explain_vehicle_cost(con, "LEM0N25")
+
+    assert lemon["implements"] == [
+        {
+            "implement_id": "BOX-001",
+            "implement": "Refrigerated Box",
+            "age": 1,
+            "book_value": 54_000.0,
+            "maintenance_this_year": 2_250.0,
+        }
+    ]
+    assert lemon["yearly_costs"][0]["total"] == 39_200.0

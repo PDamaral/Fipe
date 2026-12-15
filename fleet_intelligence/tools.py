@@ -62,6 +62,16 @@ def explain_vehicle_cost(con, plate: str) -> dict:
         [plate, age],
     ).fetchone()
 
+    implements = con.execute(
+        """
+        select implement_id, implement_label, age, book_value, maintenance_this_year
+        from mart_implements
+        where plate = ?
+        order by implement_id
+        """,
+        [plate],
+    ).fetchall()
+
     return {
         "plate": plate,
         "vehicle_class": label,
@@ -89,6 +99,16 @@ def explain_vehicle_cost(con, plate: str) -> dict:
             "years": int(life_years),
             "equivalent_annual_cost": float(life_eac),
         },
+        "implements": [
+            {
+                "implement_id": implement_id,
+                "implement": implement_label,
+                "age": int(implement_age),
+                "book_value": float(book_value),
+                "maintenance_this_year": float(maintenance),
+            }
+            for implement_id, implement_label, implement_age, book_value, maintenance in implements
+        ],
         "cost_vs_class": {
             "fuel": float(fuel_f),
             "preventive_maintenance": float(preventive_f),
@@ -123,6 +143,7 @@ def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) ->
         """,
         [year, *params],
     ).fetchall()
+    implements = _implement_decisions(con, year)
     not_evaluable = con.execute(
         f"""
         select v.plate, v.vehicle_class_label,
@@ -154,6 +175,7 @@ def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) ->
                     "economic_life_years": int(challenger_life),
                 },
                 "savings_from_renewing": float(savings),
+                "implements": implements.get(plate, []),
             }
             for (plate, label, year_of_life, keep, challenger_model, challenger_eac,
                  challenger_life, savings) in rows
@@ -163,6 +185,42 @@ def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) ->
             for plate, label, reason in not_evaluable
         ],
     }
+
+
+def _implement_decisions(con, year: int) -> dict[str, list[dict]]:
+    rows = con.execute(
+        """
+        select plate, implement_id, implement_label, age, decision,
+               transfer_equivalent_annual_cost, new_equivalent_annual_cost, savings
+        from mart_implement_renewal
+        where calendar_year = ?
+        order by plate, implement_id
+        """,
+        [year],
+    ).fetchall()
+    decisions: dict[str, list[dict]] = {}
+    for plate, implement_id, label, age, decision, transfer, new, savings in rows:
+        decisions.setdefault(plate, []).append(
+            {
+                "implement_id": implement_id,
+                "implement": label,
+                "age": int(age),
+                "decision": decision,
+                "transfer_equivalent_annual_cost": _money(transfer),
+                "new_equivalent_annual_cost": float(new),
+                "savings": _money(savings),
+                **(
+                    {}
+                    if transfer is not None
+                    else {"note": "No useful life left: it can't be transferred."}
+                ),
+            }
+        )
+    return decisions
+
+
+def _money(value) -> float | None:
+    return None if value is None else float(value)
 
 
 def _snapshot(con) -> tuple[str, int]:
