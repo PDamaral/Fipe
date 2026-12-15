@@ -1,13 +1,15 @@
 -- Equivalent Annual Cost of keeping each Vehicle for n years (ADR 0003):
 --   EAC(n) = (acquisition price - FIPE Price at age n / (1+i)^n + sum of yearly costs / (1+i)^t)
 --            * i (1+i)^n / ((1+i)^n - 1)
+-- Yearly costs here exclude Depreciation, which the acquisition and resale terms carry.
 -- Acquisition price is the 0 km FIPE Price (the Vehicle was bought new).
 with yearly as (
     select
         y.plate,
         y.year_of_life,
         y.value_at_end,
-        y.fixed_costs,
+        y.fuel + y.preventive_maintenance + y.corrective_maintenance + y.tires
+            + y.fixed_costs + y.downtime_cost as operating_and_fixed_costs,
         g.discount_rate,
         acquisition.fipe_price as acquisition_price
     from {{ ref('int_vehicle_yearly_cost') }} as y
@@ -25,7 +27,7 @@ present_values as (
         discount_rate,
         acquisition_price,
         value_at_end,
-        sum(fixed_costs / pow(1 + discount_rate, year_of_life)) over (
+        sum(operating_and_fixed_costs / pow(1 + discount_rate, year_of_life)) over (
             partition by plate order by year_of_life
             rows between unbounded preceding and current row
         ) as present_value_of_costs

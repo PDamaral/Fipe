@@ -10,3 +10,4 @@ sources:
       - name: fleet_vehicles
       - name: class_assumptions
       - name: global_assumptions
+      - name: fuel_prices

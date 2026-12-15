@@ -35,37 +35,36 @@ FIORINO = pd.DataFrame(
     }
 )[COLUMNS]
 
-GOLDEN_ASSUMPTIONS = Assumptions.from_dict(
-    {
-        "discount_rate": 0.10,
-        "max_horizon_years": 20,
-        "history_months": 60,
-        "fuel_prices": {"gasoline": 6.00, "diesel": 7.00},
-        "classes": {
-            "light_utility": {
-                "label": "Light Utility",
-                "fipe_vehicle_type": "carros",
-                "fipe_model_keywords": ["Fiorino"],
-                "fleet_size": 1,
-                "age_range": [1, 3],
-                "km_per_month": 1_000,
-                "fuel": "gasoline",
-                "km_per_liter": 10.0,
-                "consumption_worsening_per_year": 0.05,
-                "preventive_cost_per_km": 0.10,
-                "corrective_cost_per_km_new": 0.15,
-                "corrective_growth_per_year": 0.35,
-                "tire_cost_per_km": 0.05,
-                "downtime_days_per_year_new": 4.0,
-                "downtime_growth_per_year": 0.35,
-                "rental_day_rate": 300.0,
-                "ipva_rate": 0.04,
-                "insurance_rate": 0.05,
-                "licensing_cost": 200.0,
-            }
-        },
-    }
-)
+GOLDEN_CATALOG = {
+    "discount_rate": 0.10,
+    "max_horizon_years": 20,
+    "history_months": 60,
+    "fuel_prices": {"gasoline": 6.00, "diesel": 7.00},
+    "classes": {
+        "light_utility": {
+            "label": "Light Utility",
+            "fipe_vehicle_type": "carros",
+            "fipe_model_keywords": ["Fiorino"],
+            "fleet_size": 1,
+            "age_range": [1, 3],
+            "km_per_month": 1_000,
+            "fuel": "gasoline",
+            "km_per_liter": 10.0,
+            "consumption_worsening_per_year": 0.05,
+            "preventive_cost_per_km": 0.10,
+            "corrective_cost_per_km_new": 0.15,
+            "corrective_growth_per_year": 0.35,
+            "tire_cost_per_km": 0.05,
+            "downtime_days_per_year_new": 4.0,
+            "downtime_growth_per_year": 0.35,
+            "rental_day_rate": 300.0,
+            "ipva_rate": 0.04,
+            "insurance_rate": 0.05,
+            "licensing_cost": 200.0,
+        }
+    },
+}
+GOLDEN_ASSUMPTIONS = Assumptions.from_dict(GOLDEN_CATALOG)
 
 GOLDEN_FLEET = [
     {
@@ -153,10 +152,10 @@ def test_unknown_plate_is_reported_not_invented(warehouse):
 STRADA = FIORINO.assign(codigo_fipe="005678-9", modelo="Strada Endurance 1.3")
 SEEDED_ASSUMPTIONS = Assumptions.from_dict(
     {
-        "discount_rate": 0.10,
+        **GOLDEN_CATALOG,
         "classes": {
             "light_utility": {
-                **GOLDEN_ASSUMPTIONS.classes["light_utility"].__dict__,
+                **GOLDEN_CATALOG["classes"]["light_utility"],
                 "fipe_model_keywords": ["Fiorino", "Strada"],
                 "fleet_size": 6,
             }

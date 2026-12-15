@@ -42,7 +42,23 @@ def build(
         _replace_table(con, "fleet_vehicles", vehicles)
         _replace_table(con, "class_assumptions", _class_table(assumptions))
         _replace_table(
-            con, "global_assumptions", pd.DataFrame([{"discount_rate": assumptions.discount_rate}])
+            con,
+            "fuel_prices",
+            pd.DataFrame(
+                [{"fuel": fuel, "price": price} for fuel, price in assumptions.fuel_prices.items()]
+            ),
+        )
+        _replace_table(
+            con,
+            "global_assumptions",
+            pd.DataFrame(
+                [
+                    {
+                        "discount_rate": assumptions.discount_rate,
+                        "max_horizon_years": assumptions.max_horizon_years,
+                    }
+                ]
+            ),
         )
     finally:
         con.close()
@@ -64,18 +80,7 @@ def connect(path: str | Path) -> Iterator:
 
 
 def _class_table(assumptions: Assumptions) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
-            {
-                "vehicle_class": c.key,
-                "label": c.label,
-                "ipva_rate": c.ipva_rate,
-                "insurance_rate": c.insurance_rate,
-                "licensing_cost": c.licensing_cost,
-            }
-            for c in assumptions.classes.values()
-        ]
-    )
+    return pd.DataFrame([c.as_row() for c in assumptions.classes.values()])
 
 
 def _replace_table(con, name: str, frame: pd.DataFrame) -> None:
