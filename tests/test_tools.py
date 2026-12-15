@@ -251,3 +251,54 @@ def test_a_seeded_fleet_is_reproducible_and_every_vehicle_is_explainable(tmp_pat
             assert 1 <= answer["age"] <= 3
             assert len(answer["yearly_costs"]) == answer["age"]
             assert answer["equivalent_annual_cost"] > 0
+
+
+def catalog_snapshot(assumptions):
+    """A FIPE Snapshot with one FIPE Model per Vehicle Class of the catalog, named after the
+    class's first keyword and priced at 0 km and at every age up to 15."""
+    frames = []
+    for number, vehicle_class in enumerate(assumptions.classes.values()):
+        ages = range(1, 16)
+        new_price = 50_000.0 * (number + 1)
+        frames.append(
+            pd.DataFrame(
+                {
+                    "tipo_veiculo": vehicle_class.fipe_vehicle_type,
+                    "codigo_fipe": f"9{number:05d}-0",
+                    "marca": "Test",
+                    "modelo": f"{vehicle_class.fipe_model_keywords[0]} Test",
+                    "ano_modelo": pd.array([None, *(2026 - a for a in ages)], dtype="Int64"),
+                    "is_zero_km": [True] + [False] * len(ages),
+                    "combustivel": "Diesel" if vehicle_class.fuel == "diesel" else "Flex",
+                    "sigla_combustivel": "D",
+                    "mes_referencia": "dezembro de 2026",
+                    "valor": [new_price, *(new_price * 0.88**a for a in ages)],
+                }
+            )[COLUMNS]
+        )
+    return frames
+
+
+def test_the_catalog_fleet_covers_every_vehicle_class_with_history(tmp_path):
+    catalog = Assumptions.load()
+    path = tmp_path / "catalog.duckdb"
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, catalog_snapshot(catalog))
+    con.close()
+
+    plates = build(path, catalog, seed=42)
+
+    assert len(plates) == 100
+    with connect(path) as con:
+        answers = [explain_vehicle_cost(con, plate) for plate in plates]
+    by_class = {}
+    for answer in answers:
+        by_class[answer["vehicle_class"]] = by_class.get(answer["vehicle_class"], 0) + 1
+    assert by_class == {c.label: c.fleet_size for c in catalog.classes.values()}
+    for answer in answers:
+        assert len(answer["yearly_costs"]) == answer["age"]
+        assert 1 <= answer["economic_life"]["years"] <= catalog.max_horizon_years
+    # History moves Vehicles away from their class curve, in both directions.
+    corrective = [a["cost_vs_class"]["corrective_maintenance"] for a in answers]
+    assert min(corrective) < 0.9
+    assert max(corrective) > 1.1
