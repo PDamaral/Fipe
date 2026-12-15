@@ -29,8 +29,10 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
 
     @server.tool(annotations=READ_ONLY)
     def explain_vehicle_cost(plate: str) -> dict:
-        """Explain why a Vehicle costs what it does: its cost of ownership for each year of
-        life so far (Depreciation and Fixed Costs) and its Equivalent Annual Cost, in BRL.
+        """Explain why a Vehicle costs what it does, in BRL: its cost of ownership for each
+        year of life so far (Depreciation, fuel, Preventive and Corrective Maintenance, tires,
+        Fixed Costs, Downtime Cost), its Equivalent Annual Cost so far, its Economic Life, and
+        how each cost compares with its Vehicle Class (1.0 = as expected, 2.0 = twice).
 
         Args:
             plate: the Vehicle's license plate, for example RIO2A24.

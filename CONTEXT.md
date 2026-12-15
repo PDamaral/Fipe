@@ -112,6 +112,14 @@ _Avoid_: overhead, taxes
 Days a Vehicle can't work because it is in maintenance.
 _Avoid_: idle time, parada
 
+**Class Cost Curve**:
+The operating cost a Vehicle Class is expected to have at each year of life, set by the assumptions catalog.
+_Avoid_: benchmark, baseline, standard cost
+
+**Cost Factor**:
+How a Vehicle's history compares with its Class Cost Curve for one cost component: 1.0 is as expected, 2.0 is twice. It scales the Vehicle's projected costs at every age.
+_Avoid_: multiplier, score, index
+
 **Downtime Cost**:
 Downtime valued at the daily rate of renting an equivalent Vehicle.
 _Avoid_: lost revenue
