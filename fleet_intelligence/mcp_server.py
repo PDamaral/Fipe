@@ -1,0 +1,50 @@
+"""MCP server: exposes the agent tools to any MCP client (ADR 0006).
+
+A thin adapter with no business logic and no LLM of its own. The warehouse path comes
+from FLEET_WAREHOUSE_PATH; every tool opens its own read-only connection.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
+
+from fleet_intelligence import tools
+from fleet_intelligence.warehouse import connect
+
+INSTRUCTIONS = """\
+Fleet Intelligence helps a Fleet Manager decide when to renew each Vehicle of a logistics
+fleet. Every figure comes from pre-computed, tested metrics: never estimate or recompute a
+number yourself, and say so when a question isn't covered by the tools. Amounts are in BRL.
+"""
+
+READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+
+
+def create_server(warehouse_path: str | Path) -> MCPServer:
+    server = MCPServer("Fleet Intelligence", instructions=INSTRUCTIONS)
+
+    @server.tool(annotations=READ_ONLY)
+    def explain_vehicle_cost(plate: str) -> dict:
+        """Explain why a Vehicle costs what it does: its cost of ownership for each year of
+        life so far (Depreciation and Fixed Costs) and its Equivalent Annual Cost, in BRL.
+
+        Args:
+            plate: the Vehicle's license plate, for example RIO2A24.
+        """
+        with connect(warehouse_path) as con:
+            return tools.explain_vehicle_cost(con, plate.strip().upper())
+
+    return server
+
+
+def main() -> None:
+    path = os.environ.get("FLEET_WAREHOUSE_PATH", "data/fleet_intelligence.duckdb")
+    create_server(Path(path)).run("stdio")
+
+
+if __name__ == "__main__":
+    main()

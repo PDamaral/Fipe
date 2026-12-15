@@ -16,9 +16,35 @@ FIPE API ──> extract (one task per vehicle type, in parallel) ──> stagin
 - `dags/fipe_dag.py`: Airflow DAG, runs at 03:00 on day 5 of each month; extracts in parallel, then a single task writes the snapshot (DuckDB allows one writer at a time).
 - `legacy/Dashboard_FIPE.pbix`: the original Power BI report, kept for history.
 
-## Running it
+## Fleet Intelligence (in progress)
 
-Tests (no network needed: the API is faked; snapshots are tested on SQLite and DuckDB):
+On top of the FIPE Snapshots, a seeded synthetic Fleet (assumptions in `fleet_intelligence/assumptions.toml`, each with a public reference) is modeled with dbt in DuckDB (`transform/`: staging → intermediate → marts), and an MCP server exposes read-only tools over the marts.
+
+```bash
+make install
+make build    # crawl a FIPE Snapshot (Fiat, Chevrolet, VW cars) + generate the Fleet + dbt build
+make serve    # MCP server over stdio
+```
+
+To use it from an MCP client (Claude Desktop, Claude Code, Cursor), point the client at the server:
+
+```json
+{
+  "mcpServers": {
+    "fleet-intelligence": {
+      "command": "python",
+      "args": ["-m", "fleet_intelligence", "--warehouse", "/absolute/path/to/data/fleet_intelligence.duckdb", "serve"],
+      "cwd": "/absolute/path/to/this/repo"
+    }
+  }
+}
+```
+
+Tool available so far: `explain_vehicle_cost(plate)`, a Vehicle's Depreciation and Fixed Costs per year of life and its Equivalent Annual Cost.
+
+## Running the FIPE pipeline
+
+Tests (no network needed: the API is faked; snapshots are tested on SQLite and DuckDB, and the agent tools against a warehouse built by the real dbt project):
 
 ```bash
 pip install -r requirements-dev.txt
