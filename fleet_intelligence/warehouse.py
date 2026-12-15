@@ -13,7 +13,7 @@ import pandas as pd
 
 from fipe_pipeline.snapshots import latest_snapshot
 from fleet_intelligence.assumptions import Assumptions
-from fleet_intelligence.fleet import generate_fleet
+from fleet_intelligence.fleet import generate_fleet, generate_history
 
 HISTORY_COLUMNS = {
     "plate": "string",
@@ -51,6 +51,7 @@ def build(
             raise RuntimeError("The warehouse has no FIPE Snapshot yet: crawl FIPE first.")
         if fleet is None:
             fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
+            history = generate_history(fleet, snapshot.date, assumptions, seed)
         vehicles = pd.DataFrame(fleet)
         _replace_table(con, "fleet_vehicles", vehicles)
         _replace_table(
