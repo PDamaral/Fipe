@@ -41,8 +41,8 @@ To use it from an MCP client (Claude Desktop, Claude Code, Cursor), point the cl
 ```
 
 Tools available so far:
-- `list_renewal_candidates(year, vehicle_class?)`: the Vehicles whose cost of keeping one more year exceeds the Equivalent Annual Cost of a new Vehicle of the same FIPE Model (their Challenger), biggest savings first; Vehicles that can't be evaluated are listed with the reason.
-- `explain_vehicle_cost(plate)`: a Vehicle's full cost of ownership per year of life (Depreciation, fuel, Preventive and Corrective Maintenance, tires, Fixed Costs, Downtime Cost), its Equivalent Annual Cost, its Economic Life and how each cost compares with its Vehicle Class.
+- `list_renewal_candidates(year, vehicle_class?)`: the Vehicles whose cost of keeping one more year exceeds the Equivalent Annual Cost of a new Vehicle of the same FIPE Model (their Challenger), biggest savings first, with a transfer-or-buy-new decision for each Implement; Vehicles that can't be evaluated are listed with the reason.
+- `explain_vehicle_cost(plate)`: a Vehicle's full cost of ownership per year of life (Depreciation, fuel, Preventive and Corrective Maintenance, tires, Fixed Costs, Downtime Cost), its Equivalent Annual Cost, its Economic Life, how each cost compares with its Vehicle Class, and its Implements (costed apart).
 
 The Fleet has 100 Vehicles across seven Vehicle Classes (Motorcycle to Heavy Truck) with five years of monthly operating history. Operating costs follow each class's cost curve, scaled by the Vehicle's own history (ADR 0008), so a Vehicle that wears faster than its class reaches its Economic Life sooner.
 
