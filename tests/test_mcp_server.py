@@ -42,3 +42,12 @@ def test_server_returns_what_the_tool_returns(tmp_path):
 
     assert result.is_error is False
     assert json.loads(result.content[0].text) == expected
+
+
+def test_server_lists_renewal_candidates_as_read_only(tmp_path):
+    server = create_server(tmp_path / "fleet.duckdb")
+
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+
+    assert tools["list_renewal_candidates"].annotations.read_only_hint is True
+    assert tools["list_renewal_candidates"].input_schema["required"] == ["year"]

@@ -394,3 +394,30 @@ def test_renewal_candidates_are_defenders_that_cost_more_than_their_challenger(
     assert worst["challenger"]["economic_life_years"] == 6
     assert young["keep_one_more_year_cost"] == pytest.approx(42_123.00, abs=0.01)
     assert young["savings_from_renewing"] == pytest.approx(2_757.05, abs=0.01)
+
+
+def test_vehicles_that_cannot_be_evaluated_are_reported_never_kept(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        answer = list_renewal_candidates(con, 2027)
+        gone = explain_vehicle_cost(con, "GONE0A20")
+
+    reasons = {v["plate"]: v["reason"] for v in answer["not_evaluable"]}
+    assert set(reasons) == {"GONE0A20", "NOZK1A22"}
+    assert "not in the latest FIPE Snapshot" in reasons["GONE0A20"]
+    assert "no Challenger" in reasons["NOZK1A22"]
+    assert gone["evaluable"] is False
+    assert "not in the latest FIPE Snapshot" in gone["reason"]
+
+
+def test_renewal_candidates_can_be_filtered_by_vehicle_class(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        light = list_renewal_candidates(con, 2027, vehicle_class="light utility")
+        with pytest.raises(LookupError, match="Light Utility"):
+            list_renewal_candidates(con, 2027, vehicle_class="Heavy Truck")
+
+    assert [c["plate"] for c in light["candidates"]] == ["OLD3C18", "LEM0N25"]
+
+
+def test_renewals_are_only_planned_after_the_fipe_snapshot(renewal_warehouse):
+    with connect(renewal_warehouse) as con, pytest.raises(ValueError, match="2027 or later"):
+        list_renewal_candidates(con, 2026)
