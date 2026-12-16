@@ -562,3 +562,34 @@ def test_renewal_plan_says_what_to_renew_each_year_and_the_capital_it_takes(rene
     assert first["total_capital"] == 152_500.0
     assert second == {"year": 2028, "renewals": [], "total_capital": 0.0, "deferred": []}
     assert plan["not_renewed_within_horizon"] == []
+
+
+def test_renewals_that_dont_fit_the_capital_cap_move_to_a_later_year(renewal_warehouse):
+    # Cap 130,000 a year. 2027: D (biggest savings, 123,500) fits; B (29,000) no longer does
+    # and moves to 2028, where it is still a Renewal Candidate and takes 36,000.
+    with connect(renewal_warehouse) as con:
+        plan = get_renewal_plan(con, 2027, 2028, capital_cap_per_year=130_000)
+
+    first, second = plan["years"]
+    assert plan["capital_cap_per_year"] == 130_000
+    assert [r["plate"] for r in first["renewals"]] == ["OLD3C18"]
+    assert first["total_capital"] == 123_500.0
+    assert [(d["plate"], d["capital"]) for d in first["deferred"]] == [("LEM0N25", 29_000.0)]
+    assert [r["plate"] for r in second["renewals"]] == ["LEM0N25"]
+    assert second["renewals"][0]["capital"] == 36_000.0
+    assert second["deferred"] == []
+    assert plan["not_renewed_within_horizon"] == []
+
+
+def test_a_renewal_bigger_than_the_cap_is_reported_not_silently_dropped(renewal_warehouse):
+    # Cap 100,000 a year: D takes 123,500 in 2027 and 127,500 in 2028, never fits. B fits
+    # in 2027 even though D has the bigger savings.
+    with connect(renewal_warehouse) as con:
+        plan = get_renewal_plan(con, 2027, 2028, capital_cap_per_year=100_000)
+
+    first, second = plan["years"]
+    assert [r["plate"] for r in first["renewals"]] == ["LEM0N25"]
+    assert [d["plate"] for d in first["deferred"]] == ["OLD3C18"]
+    assert second["renewals"] == []
+    assert [(d["plate"], d["capital"]) for d in second["deferred"]] == [("OLD3C18", 127_500.0)]
+    assert [v["plate"] for v in plan["not_renewed_within_horizon"]] == ["OLD3C18"]
