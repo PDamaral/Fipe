@@ -6,6 +6,8 @@
 --              + sum over k = 1..remaining life of m(age+k-1) / (1+i)^k) x CRF(i, remaining)
 -- where resale value = book value x resale factor (used Implements sell below book).
 -- With no useful life left, the Implement can't be transferred: buy new.
+-- Capital is what the decision takes at Renewal: the transfer cost, or the new price less
+-- the old Implement's resale value.
 with renewals as (
     select i.*, k.calendar_year, k.calendar_year - i.installed_year as age
     from {{ ref('int_implements') }} as i
@@ -69,7 +71,17 @@ select
     end as decision,
     round(t.transfer_equivalent_annual_cost, 2) as transfer_equivalent_annual_cost,
     round(n.new_equivalent_annual_cost, 2) as new_equivalent_annual_cost,
-    round(abs(t.transfer_equivalent_annual_cost - n.new_equivalent_annual_cost), 2) as savings
+    round(abs(t.transfer_equivalent_annual_cost - n.new_equivalent_annual_cost), 2) as savings,
+    -- Capital at Renewal: the transfer cost, or the new price less the old one's resale.
+    round(
+        case
+            when t.transfer_equivalent_annual_cost < n.new_equivalent_annual_cost
+                then r.transfer_cost
+            else r.new_price
+                - r.new_price * greatest(0, 1 - r.age / r.useful_life_years) * r.resale_factor
+        end,
+        2
+    ) as capital
 from renewals as r
 inner join new_eac as n on r.implement_type = n.implement_type
 left join transfer_eac as t
