@@ -14,3 +14,5 @@ sources:
       - name: vehicle_monthly_history
       - name: fleet_implements
       - name: implement_assumptions
+      - name: operational_events
+        description: Recorded by the Fleet Manager through the agent; append-only (ADR 0005).

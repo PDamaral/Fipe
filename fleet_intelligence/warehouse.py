@@ -13,6 +13,7 @@ import pandas as pd
 
 from fipe_pipeline.snapshots import latest_snapshot
 from fleet_intelligence.assumptions import Assumptions
+from fleet_intelligence.events import ensure_tables
 from fleet_intelligence.fleet import generate_fleet, generate_history, generate_implements
 
 HISTORY_COLUMNS = {
@@ -72,6 +73,7 @@ def build(
             implements = generate_implements(fleet, snapshot.date, assumptions, seed)
         vehicles = pd.DataFrame(fleet)
         _replace_table(con, "fleet_vehicles", vehicles)
+        ensure_tables(con)  # Operational Events survive every rebuild
         _replace_table(
             con, "vehicle_monthly_history", pd.DataFrame(history or [], columns=list(HISTORY_COLUMNS)).astype(HISTORY_COLUMNS)
         )
@@ -124,6 +126,19 @@ def connect(path: str | Path) -> Iterator:
 
     con = duckdb.connect(str(path), read_only=True)
     try:
+        yield con
+    finally:
+        con.close()
+
+
+@contextmanager
+def connect_for_writing(path: str | Path) -> Iterator:
+    """Read-write connection, for the Operational Event tools only (ADR 0005)."""
+    import duckdb
+
+    con = duckdb.connect(str(path))
+    try:
+        ensure_tables(con)
         yield con
     finally:
         con.close()
