@@ -241,3 +241,115 @@ def _class_filter(con, vehicle_class: str | None) -> tuple[str, list]:
             return "and v.vehicle_class = ?", [key]
     names = ", ".join(sorted(label for _, label in known))
     raise LookupError(f"No Vehicle Class named {vehicle_class!r} in the Fleet. Known: {names}.")
+
+
+MAX_PLAN_YEARS = 10
+
+
+def get_renewal_plan(
+    con, first_year: int, last_year: int, capital_cap_per_year: float | None = None
+) -> dict:
+    """Which Vehicles to renew in each year from `first_year` to `last_year`, and the capital
+    each year takes. Each year, that year's Renewal Candidates not renewed earlier are taken
+    biggest savings first; with a cap, one that doesn't fit what is left of the year's
+    capital is deferred and re-evaluated the next year."""
+    snapshot_date, snapshot_year = _snapshot(con)
+    if first_year <= snapshot_year:
+        raise ValueError(
+            f"Renewals are planned for years after the FIPE Snapshot ({snapshot_date}): "
+            f"start at {snapshot_year + 1} or later."
+        )
+    if not first_year <= last_year < first_year + MAX_PLAN_YEARS:
+        raise ValueError(f"Plan between 1 and {MAX_PLAN_YEARS} years, first year to last.")
+
+    if capital_cap_per_year is not None and capital_cap_per_year <= 0:
+        raise ValueError("The capital cap per year must be positive.")
+
+    renewed: set[str] = set()
+    years = []
+    deferred: list[dict] = []
+    for year in range(first_year, last_year + 1):
+        left = capital_cap_per_year
+        renewals, deferred = [], []
+        for candidate in _plan_candidates(con, year):
+            if candidate["plate"] in renewed:
+                continue
+            if left is not None and candidate["capital"] > left:
+                deferred.append(
+                    {
+                        "plate": candidate["plate"],
+                        "vehicle_class": candidate["vehicle_class"],
+                        "savings_from_renewing": candidate["savings_from_renewing"],
+                        "capital": candidate["capital"],
+                    }
+                )
+                continue
+            renewals.append(candidate)
+            renewed.add(candidate["plate"])
+            if left is not None:
+                left -= candidate["capital"]
+        years.append(
+            {
+                "year": year,
+                "renewals": renewals,
+                "total_capital": round(sum(r["capital"] for r in renewals), 2),
+                "deferred": deferred,
+            }
+        )
+    return {
+        "first_year": first_year,
+        "last_year": last_year,
+        "capital_cap_per_year": capital_cap_per_year,
+        "fipe_snapshot_date": snapshot_date,
+        "currency": "BRL",
+        "years": years,
+        # Still deferred in the last year: renewing them needs more capital or more time.
+        "not_renewed_within_horizon": deferred,
+    }
+
+
+def _plan_candidates(con, year: int) -> list[dict]:
+    rows = con.execute(
+        """
+        select v.plate, v.vehicle_class_label, k.savings_from_renewing,
+               k.challenger_fipe_model, r.challenger_price, r.defender_resale_value, r.capital
+        from mart_vehicle_keep_cost as k
+        inner join mart_vehicles as v on k.plate = v.plate
+        inner join mart_renewal_capital as r
+            on k.plate = r.plate and k.calendar_year = r.calendar_year
+        where k.calendar_year = ? and k.savings_from_renewing > 0
+        order by k.savings_from_renewing desc, v.plate
+        """,
+        [year],
+    ).fetchall()
+    implements = con.execute(
+        """
+        select plate, implement_id, implement_label, decision, capital
+        from mart_implement_renewal
+        where calendar_year = ?
+        order by plate, implement_id
+        """,
+        [year],
+    ).fetchall()
+    by_plate: dict[str, list[dict]] = {}
+    for plate, implement_id, label, decision, capital in implements:
+        by_plate.setdefault(plate, []).append(
+            {
+                "implement_id": implement_id,
+                "implement": label,
+                "decision": decision,
+                "capital": float(capital),
+            }
+        )
+    return [
+        {
+            "plate": plate,
+            "vehicle_class": label,
+            "savings_from_renewing": float(savings),
+            "challenger": {"fipe_model": model, "price": float(price)},
+            "defender_resale_value": float(resale),
+            "implements": by_plate.get(plate, []),
+            "capital": float(capital),
+        }
+        for plate, label, savings, model, price, resale, capital in rows
+    ]
