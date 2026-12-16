@@ -83,7 +83,7 @@ _Avoid_: CAPEX, investment, budget
 _Avoid_: budget, CAPEX plan
 
 **Operational Event**:
-A fact about a Vehicle's use recorded by the Fleet Manager: a maintenance, a refuelling or an odometer reading. Never edited or deleted once recorded.
+A fact about a Vehicle's use recorded by the Fleet Manager: a maintenance, a refuelling or an odometer reading. Never edited or deleted once recorded: a mistake is fixed by a correcting event that replaces it, and the original stays on record.
 _Avoid_: log, entry, transaction
 
 ### Cost of ownership

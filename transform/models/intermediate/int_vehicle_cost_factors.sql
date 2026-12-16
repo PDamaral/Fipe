@@ -1,7 +1,8 @@
 -- How each Vehicle's costs compare with its Vehicle Class curve, per cost component
 -- (ADR 0008): observed cost over the months of history divided by what the class curve
 -- expects for those same months (one twelfth of the yearly curve at that year of life).
--- A Vehicle without history, or a component the class expects nothing of, stays at 1.0.
+-- Only months that report a component count for it (Operational Events report some, not
+-- all). A Vehicle without history, or a component the class expects nothing of, stays 1.0.
 with history as (
     select
         h.*,
@@ -15,15 +16,15 @@ compared as (
     select
         h.plate,
         sum(h.fuel_cost) as fuel_observed,
-        sum(c.fuel / 12) as fuel_expected,
+        sum(case when h.fuel_cost is not null then c.fuel / 12 end) as fuel_expected,
         sum(h.preventive_cost) as preventive_observed,
-        sum(c.preventive_maintenance / 12) as preventive_expected,
+        sum(case when h.preventive_cost is not null then c.preventive_maintenance / 12 end) as preventive_expected,
         sum(h.corrective_cost) as corrective_observed,
-        sum(c.corrective_maintenance / 12) as corrective_expected,
+        sum(case when h.corrective_cost is not null then c.corrective_maintenance / 12 end) as corrective_expected,
         sum(h.tire_cost) as tires_observed,
-        sum(c.tires / 12) as tires_expected,
+        sum(case when h.tire_cost is not null then c.tires / 12 end) as tires_expected,
         sum(h.downtime_days) as downtime_observed,
-        sum(c.downtime_days / 12) as downtime_expected
+        sum(case when h.downtime_days is not null then c.downtime_days / 12 end) as downtime_expected
     from history as h
     inner join {{ ref('int_class_cost_curve') }} as c
         on h.vehicle_class = c.vehicle_class and h.year_of_life = c.year_of_life
