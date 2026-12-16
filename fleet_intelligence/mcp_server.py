@@ -12,16 +12,22 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from fleet_intelligence import tools
-from fleet_intelligence.warehouse import connect
+from fleet_intelligence import events, tools
+from fleet_intelligence.warehouse import connect, connect_for_writing
 
 INSTRUCTIONS = """\
 Fleet Intelligence helps a Fleet Manager decide when to renew each Vehicle of a logistics
 fleet. Every figure comes from pre-computed, tested metrics: never estimate or recompute a
 number yourself, and say so when a question isn't covered by the tools. Amounts are in BRL.
+The only data you can write are Operational Events (maintenance, refuelling, odometer), and
+only after showing the preview and getting the Fleet Manager's confirmation.
 """
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+# Appends only: nothing is ever overwritten or deleted (ADR 0005).
+APPEND_ONLY = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+)
 
 
 def create_server(warehouse_path: str | Path) -> MCPServer:
@@ -74,6 +80,47 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         """
         with connect(warehouse_path) as con:
             return tools.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
+
+    @server.tool(annotations=APPEND_ONLY)
+    def preview_operational_event(event: dict) -> dict:
+        """Check an Operational Event the Fleet Manager wants to record, without recording it.
+        Returns the normalized event and either a preview_id or the problems to fix. Show the
+        preview to the Fleet Manager and record it only once they confirm.
+
+        Args:
+            event: one of
+              {"type": "maintenance", "plate", "date" (YYYY-MM-DD),
+               "kind": "preventive" | "corrective", "cost", "downtime_days", "note"?}
+              {"type": "refuelling", "plate", "date", "liters", "cost", "odometer_km", "note"?}
+              {"type": "odometer_reading", "plate", "date", "odometer_km", "note"?}
+              To fix a mistake, send the corrected event with "corrects_event_id": the id
+              of the event it replaces. Events are never edited or deleted.
+        """
+        with connect_for_writing(warehouse_path) as con:
+            return events.preview_operational_event(con, event)
+
+    @server.tool(annotations=APPEND_ONLY)
+    def record_operational_event(preview_id: str) -> dict:
+        """Record a previewed Operational Event. Only call this after the Fleet Manager has
+        seen the preview and confirmed it. The event is validated again, appended, and
+        reaches the metrics after the next pipeline run.
+
+        Args:
+            preview_id: the id preview_operational_event returned.
+        """
+        with connect_for_writing(warehouse_path) as con:
+            return events.record_operational_event(con, preview_id)
+
+    @server.tool(annotations=READ_ONLY)
+    def list_operational_events(plate: str) -> dict:
+        """Every Operational Event recorded for a Vehicle, oldest first, with those a later
+        correction replaced marked as corrected.
+
+        Args:
+            plate: the Vehicle's license plate.
+        """
+        with connect(warehouse_path) as con:
+            return events.list_operational_events(con, plate)
 
     return server
 

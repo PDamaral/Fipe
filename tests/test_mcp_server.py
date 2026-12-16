@@ -60,3 +60,18 @@ def test_server_lists_the_renewal_plan_as_read_only(tmp_path):
 
     assert tools["get_renewal_plan"].annotations.read_only_hint is True
     assert tools["get_renewal_plan"].input_schema["required"] == ["first_year", "last_year"]
+
+
+def test_the_only_tools_that_write_are_previewing_and_recording_operational_events(tmp_path):
+    # The agent can't add, remove or edit Vehicles, Implements, costs or metrics (ADR 0005).
+    server = create_server(tmp_path / "fleet.duckdb")
+
+    tools = asyncio.run(server.list_tools())
+    writers = sorted(t.name for t in tools if not t.annotations.read_only_hint)
+
+    assert writers == ["preview_operational_event", "record_operational_event"]
+    by_name = {t.name: t for t in tools}
+    assert by_name["record_operational_event"].input_schema["required"] == ["preview_id"]
+    assert by_name["record_operational_event"].annotations.destructive_hint is False
+    assert "confirm" in by_name["record_operational_event"].description
+    assert by_name["list_operational_events"].annotations.read_only_hint is True
