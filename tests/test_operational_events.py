@@ -194,3 +194,51 @@ def test_an_event_is_validated_again_when_recorded(renewal_warehouse):  # noqa: 
 
     assert late["recorded"] is False
     assert "no longer valid" in late["reason"]
+
+
+def test_a_mistake_is_fixed_by_a_correction_never_by_editing(renewal_warehouse):  # noqa: F811
+    # The repair was typed as 546.75 with 1 day off the road; it really cost 273.375 (exactly
+    # what the class expects that month) with 0.6075 days. After the correction, A's Cost
+    # Factors are back to 1.0, while the original stays on record, marked as corrected.
+    wrong = preview_and_record(
+        renewal_warehouse,
+        {"type": "maintenance", "plate": "RIO2A24", "date": "2026-12-03", "kind": "corrective",
+         "cost": 546.75, "downtime_days": 1},
+    )
+    fixed = preview_and_record(
+        renewal_warehouse,
+        {"type": "maintenance", "plate": "RIO2A24", "date": "2026-12-03", "kind": "corrective",
+         "cost": 273.375, "downtime_days": 0.6075, "note": "Typo in the invoice total",
+         "corrects_event_id": wrong["event_id"]},
+    )
+    with connect_for_writing(renewal_warehouse) as con:
+        twice = preview_operational_event(
+            con,
+            {"type": "maintenance", "plate": "RIO2A24", "date": "2026-12-03",
+             "kind": "corrective", "cost": 1, "downtime_days": 0,
+             "corrects_event_id": wrong["event_id"]},
+            today=TODAY,
+        )
+        other_type = preview_operational_event(
+            con,
+            {"type": "odometer_reading", "plate": "RIO2A24", "date": "2026-12-03",
+             "odometer_km": 1, "corrects_event_id": fixed["event_id"]},
+            today=TODAY,
+        )
+
+    assert "already corrected" in twice["problems"][0]
+    assert "same Vehicle and type" in other_type["problems"][0]
+
+    rebuild(renewal_warehouse)
+    with connect(renewal_warehouse) as con:
+        events = list_operational_events(con, "RIO2A24")["events"]
+        answer = explain_vehicle_cost(con, "RIO2A24")
+
+    assert [(e["event_id"], e["corrected"]) for e in events] == [
+        (wrong["event_id"], True),
+        (fixed["event_id"], False),
+    ]
+    assert events[0]["cost"] == 546.75  # never edited
+    assert events[1]["corrects_event_id"] == wrong["event_id"]
+    assert answer["cost_vs_class"]["corrective_maintenance"] == 1.0
+    assert answer["cost_vs_class"]["downtime"] == 1.0
