@@ -6,7 +6,11 @@ import pytest
 from fipe_pipeline.extract import COLUMNS
 from fipe_pipeline.snapshots import write_snapshot
 from fleet_intelligence.assumptions import Assumptions
-from fleet_intelligence.tools import explain_vehicle_cost, list_renewal_candidates
+from fleet_intelligence.tools import (
+    explain_vehicle_cost,
+    get_renewal_plan,
+    list_renewal_candidates,
+)
 from fleet_intelligence.warehouse import build, connect
 
 duckdb = pytest.importorskip("duckdb")
@@ -22,8 +26,8 @@ FIORINO = pd.DataFrame(
         "codigo_fipe": "001234-5",
         "marca": "Fiat",
         "modelo": "Fiorino Endurance 1.4",
-        "ano_modelo": pd.array([None, 2027, *range(2025, 2015, -1)], dtype="Int64"),
-        "is_zero_km": [True] + [False] * 11,
+        "ano_modelo": pd.array([None, 2027, *range(2025, 2013, -1)], dtype="Int64"),
+        "is_zero_km": [True] + [False] * 13,
         "combustivel": "Flex",
         "sigla_combustivel": "F",
         "mes_referencia": "dezembro de 2026",
@@ -31,6 +35,7 @@ FIORINO = pd.DataFrame(
             100_000.0, 102_000.0,  # 0 km, next year's model
             85_000.0, 75_000.0, 68_000.0, 63_000.0, 59_000.0,  # ages 1-5
             56_000.0, 54_000.0, 52_000.0, 50_500.0, 49_500.0,  # ages 6-10
+            48_800.0, 48_300.0,  # ages 11-12
         ],
     }
 )[COLUMNS]
@@ -521,3 +526,39 @@ def test_implement_costs_are_tracked_apart_from_the_vehicle(renewal_warehouse):
         }
     ]
     assert lemon["yearly_costs"][0]["total"] == 39_200.0
+
+
+# --- Renewal Plan ---------------------------------------------------------------------
+
+# Worked by hand. Capital of a Renewal at the start of year Y = Challenger 0 km price
+# - Defender's resale (its FIPE Price at that age) + each Implement's capital (transfer:
+# the transfer cost; buy new: new price - the old one's resale, book x resale factor).
+#   2027  D: 100,000 - 50,500 + box bought new (60,000 - 6,000) + lift (20,000) = 123,500
+#         B: 100,000 - 75,000 + box transferred (4,000)                          =  29,000
+#   2028  B: 100,000 - 68,000 + box transferred (4,000)                          =  36,000
+#         D: 100,000 - 49,500 + box bought new (60,000 - 3,000) + lift (20,000) = 127,500
+# In 2028 A and C are still cheaper to keep than their Challenger.
+
+
+def test_renewal_plan_says_what_to_renew_each_year_and_the_capital_it_takes(renewal_warehouse):
+    with connect(renewal_warehouse) as con:
+        plan = get_renewal_plan(con, 2027, 2028)
+
+    assert plan["fipe_snapshot_date"] == SNAPSHOT_DATE
+    assert plan["currency"] == "BRL"
+    assert plan["capital_cap_per_year"] is None
+    first, second = plan["years"]
+    assert first["year"] == 2027
+    assert [r["plate"] for r in first["renewals"]] == ["OLD3C18", "LEM0N25"]
+    worst, young = first["renewals"]
+    assert worst["challenger"] == {"fipe_model": "Fiorino Endurance 1.4", "price": 100_000.0}
+    assert worst["defender_resale_value"] == 50_500.0
+    assert [(i["implement_id"], i["decision"], i["capital"]) for i in worst["implements"]] == [
+        ("BOX-002", "buy new", 54_000.0),
+        ("LIFT-001", "buy new", 20_000.0),
+    ]
+    assert worst["capital"] == 123_500.0
+    assert young["capital"] == 29_000.0
+    assert first["total_capital"] == 152_500.0
+    assert second == {"year": 2028, "renewals": [], "total_capital": 0.0, "deferred": []}
+    assert plan["not_renewed_within_horizon"] == []
