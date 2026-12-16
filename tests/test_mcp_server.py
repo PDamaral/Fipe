@@ -51,3 +51,12 @@ def test_server_lists_renewal_candidates_as_read_only(tmp_path):
 
     assert tools["list_renewal_candidates"].annotations.read_only_hint is True
     assert tools["list_renewal_candidates"].input_schema["required"] == ["year"]
+
+
+def test_server_lists_the_renewal_plan_as_read_only(tmp_path):
+    server = create_server(tmp_path / "fleet.duckdb")
+
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+
+    assert tools["get_renewal_plan"].annotations.read_only_hint is True
+    assert tools["get_renewal_plan"].input_schema["required"] == ["first_year", "last_year"]

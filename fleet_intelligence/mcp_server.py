@@ -57,6 +57,24 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return tools.list_renewal_candidates(con, year, vehicle_class)
 
+    @server.tool(annotations=READ_ONLY)
+    def get_renewal_plan(
+        first_year: int, last_year: int, capital_cap_per_year: float | None = None
+    ) -> dict:
+        """Plan Renewals year by year and the capital each year takes, in BRL: which Vehicles
+        to renew, each one's Challenger price, the Defender's resale value, the decision for
+        each Implement and the net capital. With a capital cap per year, Renewal Candidates
+        are taken biggest savings first; those that don't fit are deferred to the next year,
+        and any still deferred at the end are listed as not renewed within the horizon.
+
+        Args:
+            first_year: first calendar year of the plan, after the FIPE Snapshot's year.
+            last_year: last calendar year of the plan (at most 10 years in all).
+            capital_cap_per_year: optional, the most capital finance allows per year.
+        """
+        with connect(warehouse_path) as con:
+            return tools.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
+
     return server
 
 
