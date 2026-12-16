@@ -125,8 +125,8 @@ def record_operational_event(con, preview_id: str, today: dt.date | None = None)
 
 def list_operational_events(con, plate: str) -> dict:
     """Every Operational Event recorded for a Vehicle, oldest first, including those a later
-    correction replaced (marked as such)."""
-    ensure_tables(con)
+    correction replaced (marked as such). Read-only: building the warehouse creates the
+    event store, so it is always there to read."""
     plate = plate.strip().upper()
     rows = con.execute(
         f"""
