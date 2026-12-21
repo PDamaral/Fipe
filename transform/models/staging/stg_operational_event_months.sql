@@ -1,6 +1,6 @@
 -- Operational Events still in effect (not replaced by a later correction), as months of
 -- operating history. A month only reports the cost components its events cover; the others
--- stay null, so a month with only a repair doesn't read as a month with no fuel.
+-- stay null, so a month with only Corrective Maintenance doesn't read as a month with no fuel.
 with in_effect as (
     select e.*
     from {{ source('raw', 'operational_events') }} as e

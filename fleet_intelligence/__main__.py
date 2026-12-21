@@ -9,12 +9,10 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import os
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-SAO_PAULO = ZoneInfo("America/Sao_Paulo")
-DEFAULT_WAREHOUSE = Path(os.environ.get("FLEET_WAREHOUSE_PATH", "data/fleet_intelligence.duckdb"))
+from fleet_intelligence.events import SAO_PAULO
+from fleet_intelligence.warehouse import DEFAULT_WAREHOUSE
 
 
 def crawl(
@@ -103,10 +101,9 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "build":
         build(args.warehouse, args.seed)
     else:
-        os.environ["FLEET_WAREHOUSE_PATH"] = str(args.warehouse)
         from fleet_intelligence.mcp_server import main as serve
 
-        serve()
+        serve(args.warehouse)
 
 
 if __name__ == "__main__":

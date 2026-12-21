@@ -126,7 +126,7 @@ def generate_history(
                     "preventive_cost": round(
                         km * c.preventive_cost_per_km * rng.normal(1.0, 0.10), 2
                     ),
-                    # Repairs are lumpy: a gamma draw with the expected cost as its mean.
+                    # Corrective Maintenance is lumpy: a gamma draw with the expected cost as its mean.
                     "corrective_cost": round(
                         rng.gamma(2.0, expected_corrective / 2.0) if expected_corrective else 0.0,
                         2,

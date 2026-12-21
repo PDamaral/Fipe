@@ -4,7 +4,7 @@
 # real fleet. Where a public reference exists it is cited next to the value; values marked
 # "illustrative" follow the cost structure of the ANTT freight-floor model (ANTT/ESALQ-LOG,
 # PNPM-TRC technical reports) but their magnitude is the author's estimate. Fitting them to a
-# real fleet (its routes, contracts, maintenance policy, region) is the user's call (ADR 0002).
+# real fleet (its routes, contracts, maintenance policy, region) is the adopting company's call (ADR 0002).
 #
 # Operating costs by year of life t follow the class curve (ADR 0008):
 #   fuel        = km x (1 / km_per_liter) x (1 + consumption_worsening_per_year)^(t-1) x fuel price
@@ -184,7 +184,7 @@ licensing_cost = 174.08
 
 # Implements: equipment mounted on a Vehicle that FIPE does not price. Costed on their own
 # (straight-line book value over their useful life; maintenance as a share of the new price,
-# growing with age). At Renewal, transferring an Implement to the new Vehicle is compared with
+# growing with age). At Renewal, transferring an Implement to the Challenger is compared with
 # buying a new one: transferring forgoes its resale value (used Implements resell below book)
 # and costs the transfer. All values illustrative: tune to your suppliers and body builders.
 

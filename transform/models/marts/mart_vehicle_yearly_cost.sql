@@ -1,4 +1,5 @@
--- Cost of ownership per Vehicle per year of life, past and projected, in R$ (cents).
+-- Cost of ownership per Vehicle per year of life, past and projected, in R$ rounded to
+-- 2 decimals.
 select
     plate,
     year_of_life,
@@ -10,9 +11,5 @@ select
     round(tires, 2) as tires,
     round(fixed_costs, 2) as fixed_costs,
     round(downtime_cost, 2) as downtime_cost,
-    round(
-        depreciation + fuel + preventive_maintenance + corrective_maintenance + tires
-        + fixed_costs + downtime_cost,
-        2
-    ) as total_cost
+    round(depreciation + operating_and_fixed_costs, 2) as total_cost
 from {{ ref('int_vehicle_yearly_cost') }}

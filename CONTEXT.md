@@ -18,6 +18,10 @@ _Avoid_: frota (in code and docs)
 One physical asset in the fleet, identified by its license plate, with an acquisition date and price.
 _Avoid_: car, truck, asset, unit (when the specific kind does not matter)
 
+**Implement Useful Life**:
+The years an Implement can be used before it has to be replaced. Past it, an Implement can't be transferred to a Challenger. Not the same as a Vehicle's Economic Life.
+_Avoid_: economic life (for an Implement), lifespan
+
 **Vehicle Class**:
 The kind of job a Vehicle does, which sets its expected mileage, fuel use and wear: Motorcycle, Car, Light Utility, Van, VUC, Medium Truck or Heavy Truck.
 _Avoid_: category, type, segment (FIPE's vehicle type is a different, coarser thing)
@@ -56,7 +60,7 @@ _Avoid_: extract, load, dump
 
 **Economic Life**:
 The age at which a Vehicle's average yearly cost of ownership is lowest. Renewing at that age is the target; FIPE Price alone never triggers a renewal.
-_Avoid_: useful life, lifespan, replacement threshold
+_Avoid_: useful life (that is an Implement's), lifespan, replacement threshold
 
 **Renewal**:
 Replacing a Vehicle with a new one that does the same job. Each Implement on it is either transferred to the new Vehicle or replaced, decided case by case.

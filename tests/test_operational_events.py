@@ -17,13 +17,25 @@ from tests.test_tools import (
     RELIABLE_HISTORY,
     RENEWAL_FLEET,
     RENEWAL_IMPLEMENTS,
-    renewal_warehouse,  # noqa: F401  (pytest fixture)
+    build_renewal_warehouse,
 )
 
 pytest.importorskip("duckdb")
 pytest.importorskip("dbt")
 
 TODAY = dt.date(2026, 12, 15)
+
+
+@pytest.fixture
+def renewal_warehouse(tmp_path):
+    """Each test that records events gets its own warehouse."""
+    return build_renewal_warehouse(tmp_path / "renewal.duckdb")
+
+
+@pytest.fixture(scope="module")
+def preview_only_warehouse(tmp_path_factory):
+    """Shared by tests that only preview: a refused preview stores nothing."""
+    return build_renewal_warehouse(tmp_path_factory.mktemp("previews") / "renewal.duckdb")
 
 
 def rebuild(path):
@@ -43,10 +55,10 @@ def preview_and_record(path, event):
         return record_operational_event(con, preview["preview_id"], today=TODAY)
 
 
-def test_a_recorded_maintenance_reaches_the_metrics_on_the_next_build(renewal_warehouse):  # noqa: F811
+def test_a_recorded_maintenance_reaches_the_metrics_on_the_next_build(renewal_warehouse):
     # Worked by hand. A (model year 2024) is in year of life 3 in 2026. Its class expects
     # 12,000 x 0.15 x 1.35^2 / 12 = 273.375 of Corrective Maintenance and
-    # 4 x 1.35^2 / 12 = 0.6075 days of Downtime a month. One repair of 546.75 with 1 day
+    # 4 x 1.35^2 / 12 = 0.6075 days of Downtime a month. One Corrective Maintenance of 546.75 with 1 day
     # off the road in December: Cost Factors 546.75 / 273.375 = 2.0 and 1 / 0.6075 = 1.65.
     # A has no other history, so every other factor stays at 1.0.
     event = {
@@ -131,8 +143,8 @@ def test_a_recorded_maintenance_reaches_the_metrics_on_the_next_build(renewal_wa
         ),
     ],
 )
-def test_invalid_events_are_refused_with_the_reason(renewal_warehouse, event, reason):  # noqa: F811
-    with connect_for_writing(renewal_warehouse) as con:
+def test_invalid_events_are_refused_with_the_reason(preview_only_warehouse, event, reason):
+    with connect_for_writing(preview_only_warehouse) as con:
         preview = preview_operational_event(con, event, today=TODAY)
 
     assert preview["valid"] is False
@@ -140,7 +152,7 @@ def test_invalid_events_are_refused_with_the_reason(renewal_warehouse, event, re
     assert any(reason in problem for problem in preview["problems"]), preview["problems"]
 
 
-def test_the_odometer_never_goes_backwards(renewal_warehouse):  # noqa: F811
+def test_the_odometer_never_goes_backwards(renewal_warehouse):
     preview_and_record(
         renewal_warehouse,
         {"type": "odometer_reading", "plate": "RIO2A24", "date": "2026-12-05",
@@ -158,7 +170,7 @@ def test_the_odometer_never_goes_backwards(renewal_warehouse):  # noqa: F811
     assert "can't go backwards" in later_but_lower["problems"][0]
 
 
-def test_only_a_previewed_event_is_recorded_and_only_once(renewal_warehouse):  # noqa: F811
+def test_only_a_previewed_event_is_recorded_and_only_once(renewal_warehouse):
     event = {"type": "odometer_reading", "plate": "RIO2A24", "date": "2026-12-10",
              "odometer_km": 30_000}
     with connect_for_writing(renewal_warehouse) as con:
@@ -175,7 +187,7 @@ def test_only_a_previewed_event_is_recorded_and_only_once(renewal_warehouse):  #
     assert "already recorded" in again["reason"]
 
 
-def test_an_event_is_validated_again_when_recorded(renewal_warehouse):  # noqa: F811
+def test_an_event_is_validated_again_when_recorded(renewal_warehouse):
     # Previewed while valid; then a higher reading is recorded for an earlier day.
     with connect_for_writing(renewal_warehouse) as con:
         preview = preview_operational_event(
@@ -196,8 +208,8 @@ def test_an_event_is_validated_again_when_recorded(renewal_warehouse):  # noqa: 
     assert "no longer valid" in late["reason"]
 
 
-def test_a_mistake_is_fixed_by_a_correction_never_by_editing(renewal_warehouse):  # noqa: F811
-    # The repair was typed as 546.75 with 1 day off the road; it really cost 273.375 (exactly
+def test_a_mistake_is_fixed_by_a_correction_never_by_editing(renewal_warehouse):
+    # The Corrective Maintenance was typed as 546.75 with 1 day off the road; it really cost 273.375 (exactly
     # what the class expects that month) with 0.6075 days. After the correction, A's Cost
     # Factors are back to 1.0, while the original stays on record, marked as corrected.
     wrong = preview_and_record(

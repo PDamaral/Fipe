@@ -2,11 +2,10 @@
   Equivalent Annual Cost of keeping a subject (a Vehicle or a Challenger) for n years
   (ADR 0003), from a relation with one row per subject per year of life holding:
   `key` columns, year_of_life, value_at_end, acquisition_price, discount_rate and
-  operating_and_fixed_costs (everything but Depreciation, which the acquisition and resale
-  terms carry):
+  operating_and_fixed_costs:
 
     EAC(n) = (acquisition price - FIPE Price at age n / (1+i)^n
-              + sum over t <= n of yearly costs / (1+i)^t) * i (1+i)^n / ((1+i)^n - 1)
+              + sum over t <= n of yearly costs / (1+i)^t) * CRF(i, n)
 #}
 {% macro equivalent_annual_cost(yearly, key) %}
 with present_values as (
@@ -32,8 +31,7 @@ select
             - value_at_end / pow(1 + discount_rate, years_kept)
             + present_value_of_costs
         )
-        * discount_rate * pow(1 + discount_rate, years_kept)
-        / (pow(1 + discount_rate, years_kept) - 1),
+        * {{ capital_recovery_factor('discount_rate', 'years_kept') }},
         2
     ) as equivalent_annual_cost
 from present_values

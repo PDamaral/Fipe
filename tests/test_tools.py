@@ -6,11 +6,8 @@ import pytest
 from fipe_pipeline.extract import COLUMNS
 from fipe_pipeline.snapshots import write_snapshot
 from fleet_intelligence.assumptions import Assumptions
-from fleet_intelligence.tools import (
-    explain_vehicle_cost,
-    get_renewal_plan,
-    list_renewal_candidates,
-)
+from fleet_intelligence.plan import get_renewal_plan
+from fleet_intelligence.tools import explain_vehicle_cost, list_renewal_candidates
 from fleet_intelligence.warehouse import build, connect
 
 duckdb = pytest.importorskip("duckdb")
@@ -399,9 +396,7 @@ RENEWAL_IMPLEMENTS = [
 ]
 
 
-@pytest.fixture
-def renewal_warehouse(tmp_path):
-    path = tmp_path / "renewal.duckdb"
+def build_renewal_warehouse(path):
     con = duckdb.connect(str(path))
     write_snapshot(con, SNAPSHOT_DATE, [FIORINO, NO_ZERO_KM])
     con.close()
@@ -413,6 +408,13 @@ def renewal_warehouse(tmp_path):
         implements=RENEWAL_IMPLEMENTS,
     )
     return path
+
+
+@pytest.fixture(scope="module")
+def renewal_warehouse(tmp_path_factory):
+    """Built once per module: every test using it only reads. Tests that write or rebuild
+    build their own with build_renewal_warehouse."""
+    return build_renewal_warehouse(tmp_path_factory.mktemp("renewal") / "renewal.duckdb")
 
 
 def test_renewal_candidates_are_defenders_that_cost_more_than_their_challenger(

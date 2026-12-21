@@ -1,4 +1,4 @@
--- Each Challenger's Economic Life and lowest Equivalent Annual Cost: what a new Vehicle of
+-- Each Challenger's Economic Life and lowest Equivalent Annual Cost: what a 0 km Vehicle of
 -- that FIPE Model and Vehicle Class costs per year, at best.
 with yearly as (
     select
