@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Image, MCPServer
 from mcp.types import ToolAnnotations
 
 from fleet_intelligence import events, plan, simulation, tools
@@ -27,6 +27,14 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 APPEND_ONLY = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )
+
+
+def _with_chart(answer: dict) -> list:
+    """A tool's structured answer as text, and its chart (if any) as an image."""
+    chart = answer.pop("chart", None)
+    if chart is None:
+        return [answer]
+    return [answer, Image(data=chart["data"], format="png")]
 
 
 def create_server(warehouse_path: str | Path) -> MCPServer:
@@ -65,7 +73,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
     @server.tool(annotations=READ_ONLY)
     def get_renewal_plan(
         first_year: int, last_year: int, capital_cap_per_year: float | None = None
-    ) -> dict:
+    ) -> list:
         """Plan Renewals year by year and the capital each year takes, in BRL: which Vehicles
         to renew, each one's Challenger price, the Defender's resale value, the decision for
         each Implement and the net capital. Without a cap, every Vehicle is renewed in the
@@ -81,7 +89,29 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
             capital_cap_per_year: optional, the most capital finance allows per year.
         """
         with connect(warehouse_path) as con:
-            return plan.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
+            return _with_chart(
+                plan.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
+            )
+
+    @server.tool(annotations=READ_ONLY)
+    def get_equivalent_annual_cost_curve(plate: str) -> list:
+        """The curve behind a Vehicle's Economic Life: its Equivalent Annual Cost (BRL a
+        year) for keeping it 1, 2, 3... years, lowest at its Economic Life, with a chart
+        marking that point and the Vehicle's age today. Show the chart as it comes.
+
+        Args:
+            plate: the Vehicle's license plate.
+        """
+        with connect(warehouse_path) as con:
+            return _with_chart(tools.get_equivalent_annual_cost_curve(con, plate))
+
+    @server.tool(annotations=READ_ONLY)
+    def get_class_cost_breakdown() -> list:
+        """What a Vehicle of each Vehicle Class costs per year on average (BRL per
+        Vehicle-year), split into Depreciation, fuel, Preventive and Corrective Maintenance,
+        tires, Fixed Costs and Downtime Cost, with a chart."""
+        with connect(warehouse_path) as con:
+            return _with_chart(tools.get_class_cost_breakdown(con))
 
     @server.tool(annotations=READ_ONLY)
     def compare_with_peers(plate: str) -> dict:
