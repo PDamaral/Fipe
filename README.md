@@ -42,7 +42,7 @@ To use it from an MCP client (Claude Desktop, Claude Code, Cursor), point the cl
 
 Tools available so far:
 - `list_renewal_candidates(year, vehicle_class?)`: the Vehicles whose cost of keeping one more year exceeds the Equivalent Annual Cost of a new Vehicle of the same FIPE Model (their Challenger), biggest savings first, with a transfer-or-buy-new decision for each Implement; Vehicles that can't be evaluated are listed with the reason.
-- `get_renewal_plan(first_year, last_year, capital_cap_per_year?)`: Renewals year by year with the net capital each takes (Challenger price, Defender resale, Implement decisions); with a cap, those that don't fit move to a later year, and any that never fit are listed.
+- `get_renewal_plan(first_year, last_year, capital_cap_per_year?)`: Renewals year by year with the net capital each takes (Challenger price, Defender resale, Implement decisions); with a cap, those that don't fit are deferred and go first the next year (ADR 0009), and any that never fit are listed. The uncapped plan is itself a tested mart.
 - `preview_operational_event(event)` → `record_operational_event(preview_id)`: the only writes. The Fleet Manager records a maintenance, refuelling or odometer reading; the agent shows the validated preview and records it only after confirmation. Append-only: mistakes are fixed with a correcting event. Events reach the metrics on the next build. `list_operational_events(plate)` shows the record.
 - `explain_vehicle_cost(plate)`: a Vehicle's full cost of ownership per year of life (Depreciation, fuel, Preventive and Corrective Maintenance, tires, Fixed Costs, Downtime Cost), its Equivalent Annual Cost, its Economic Life, how each cost compares with its Vehicle Class, and its Implements (costed apart).
 

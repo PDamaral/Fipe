@@ -79,7 +79,7 @@ A Defender whose cost of keeping one more year exceeds the Challenger's Equivale
 _Avoid_: flagged vehicle, vehicle to replace
 
 **Renewal Plan**:
-The Renewals proposed for each coming year, with the Renewal Capital each year requires. With a cap on capital per year, Renewal Candidates are taken biggest savings first, and those that don't fit wait for a later year.
+The Renewals proposed for each coming year, with the Renewal Capital each year requires. With a cap on capital per year, Renewals deferred earlier go first, then the year's new Renewal Candidates, biggest savings first; those that don't fit wait for a later year.
 
 **Renewal Capital**:
 The net money a Renewal takes when it happens: the Challenger's 0 km price, less what the Defender resells for, plus what each Implement takes (its transfer cost, or a new one's price less the old one's resale).
