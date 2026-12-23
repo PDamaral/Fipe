@@ -157,3 +157,27 @@ def implement_decisions(con, year: int) -> dict[str, list[ImplementDecision]]:
 
 def _optional_float(value) -> float | None:
     return None if value is None else float(value)
+
+
+def uncapped_renewal_plan(con, last_year: int) -> tuple[dict[int, list[str]], dict[int, float]]:
+    """The Renewal Plan without a cap, from the year after the FIPE Snapshot to `last_year`
+    (ADR 0009): plates renewed each year, and each year's total Renewal Capital."""
+    renewals: dict[int, list[str]] = {}
+    for plate, year in con.execute(
+        """
+        select plate, renewal_year from mart_renewal_plan
+        where renewal_year <= ?
+        order by renewal_year, savings_from_renewing desc, plate
+        """,
+        [last_year],
+    ).fetchall():
+        renewals.setdefault(int(year), []).append(plate)
+    totals = {
+        int(year): float(total)
+        for year, total in con.execute(
+            "select plan_year, total_renewal_capital from mart_renewal_plan_by_year "
+            "where plan_year <= ?",
+            [last_year],
+        ).fetchall()
+    }
+    return renewals, totals

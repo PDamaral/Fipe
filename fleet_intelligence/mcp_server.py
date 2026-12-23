@@ -68,9 +68,12 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
     ) -> dict:
         """Plan Renewals year by year and the capital each year takes, in BRL: which Vehicles
         to renew, each one's Challenger price, the Defender's resale value, the decision for
-        each Implement and the net capital. With a capital cap per year, Renewal Candidates
-        are taken biggest savings first; those that don't fit are deferred to the next year,
-        and any still deferred at the end are listed as not renewed within the horizon.
+        each Implement and the net capital. Without a cap, every Vehicle is renewed in the
+        first year it is a Renewal Candidate. With a capital cap per year: Renewals deferred
+        in an earlier year go first (oldest deferral first), then the year's new Renewal
+        Candidates, biggest savings first within each; one that doesn't fit what is left of
+        the year's capital is deferred again, while smaller ones that fit still go ahead.
+        Anything still deferred at the end is listed as not renewed within the horizon.
 
         Args:
             first_year: first calendar year of the plan, after the FIPE Snapshot's year.

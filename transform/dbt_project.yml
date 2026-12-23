@@ -6,6 +6,10 @@ profile: fleet_intelligence
 model-paths: ["models"]
 test-paths: ["tests"]
 
+vars:
+  # Years a Renewal Plan covers; fleet_intelligence.plan.MAX_PLAN_YEARS must match.
+  plan_horizon_years: 10
+
 models:
   fleet_intelligence:
     staging:

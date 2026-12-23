@@ -94,3 +94,26 @@ models:
           - relationships:
               to: ref('mart_vehicles')
               field: plate
+
+  - name: mart_renewal_plan
+    description: The Renewal Plan without a capital cap, from the year after the FIPE Snapshot (ADR 0009).
+    columns:
+      - name: plate
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('mart_vehicles')
+              field: plate
+      - name: renewal_year
+        tests: [not_null]
+      - name: renewal_capital
+        tests: [not_null]
+
+  - name: mart_renewal_plan_by_year
+    description: Renewal Capital per year of the plan without a cap.
+    columns:
+      - name: plan_year
+        tests: [unique, not_null]
+      - name: total_renewal_capital
+        tests: [not_null]
