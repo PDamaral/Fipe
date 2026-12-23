@@ -13,17 +13,16 @@ from tests.test_tools import (
     RELIABLE_HISTORY,
     RENEWAL_FLEET,
     RENEWAL_IMPLEMENTS,
-    build_renewal_warehouse,
 )
 
 pytest.importorskip("duckdb")
 pytest.importorskip("dbt")
 
 
-def test_a_negative_renewal_capital_fails_the_build(tmp_path):
+def test_a_negative_renewal_capital_fails_the_build(writable_renewal_warehouse):
     # A catalog typo (a negative transfer cost) would make transferring B's box "pay" money
     # at Renewal. The capital is a figure finance acts on: the build must stop.
-    path = build_renewal_warehouse(tmp_path / "renewal.duckdb")
+    path = writable_renewal_warehouse
     catalog = copy.deepcopy(GOLDEN_CATALOG)
     catalog["implements"]["refrigerated_box"]["transfer_cost"] = -4_000.0
 

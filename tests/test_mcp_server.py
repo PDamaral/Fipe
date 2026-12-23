@@ -87,13 +87,8 @@ def test_the_simulation_is_exposed_as_read_only(tmp_path):
     assert "simulation" in tools["simulate_scenario"].description
 
 
-def test_charts_reach_the_client_as_images_and_data_as_text(tmp_path):
-    pytest.importorskip("duckdb")
-    pytest.importorskip("dbt")
-    from tests.test_tools import build_renewal_warehouse
-
-    path = build_renewal_warehouse(tmp_path / "renewal.duckdb")
-    server = create_server(path)
+def test_charts_reach_the_client_as_images_and_data_as_text(renewal_warehouse):
+    server = create_server(renewal_warehouse)
 
     curve = asyncio.run(server.call_tool("get_equivalent_annual_cost_curve", {"plate": "RIO2A24"}))
     explained = asyncio.run(server.call_tool("explain_vehicle_cost", {"plate": "RIO2A24"}))
