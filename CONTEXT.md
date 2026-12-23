@@ -117,7 +117,7 @@ Yearly costs that don't depend on use: IPVA, insurance and licensing. IPVA follo
 _Avoid_: overhead, taxes
 
 **Peer Benchmark**:
-The average cost of the other Vehicles of a Vehicle's Class in the same year of life, never counting the Vehicle itself. Where the Cost Factor compares a Vehicle with what its class is expected to cost, the Peer Benchmark compares it with what its peers actually cost.
+The average cost of the other Vehicles of a Vehicle's Class in the same year of life (older Vehicles count with the year when they were that age), never counting the Vehicle itself. Where the Cost Factor compares a Vehicle with what its class is expected to cost, the Peer Benchmark compares it with what its peers actually cost.
 _Avoid_: class average, fleet average, benchmark (alone)
 
 **Downtime**:

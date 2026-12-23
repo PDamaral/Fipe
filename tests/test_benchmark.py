@@ -50,7 +50,7 @@ def peers_warehouse(tmp_path_factory):
             fiorino("RIO2A24", 2024),  # A: on its class curve
             fiorino("PAR2B24", 2024),  # P: Corrective Maintenance and Downtime 2x its class
             fiorino("QUA3C24", 2024),  # Q: 0.5x its class
-            fiorino("LEM0N25", 2025),  # the only 2025 Light Utility: no peers
+            fiorino("LEM0N25", 2025),  # 1 year old: its peers are the others at age 1
         ],
         history=year_two_history("PAR2B24", 2.0)
         + year_two_history("QUA3C24", 0.5)
@@ -97,9 +97,31 @@ def test_a_vehicle_well_above_its_peers_stands_out(peers_warehouse):
     assert answer["total"]["ratio"] == pytest.approx(35_310 / 30_247.5, abs=0.005)
 
 
-def test_a_vehicle_with_no_peers_is_told_so(peers_warehouse):
+def test_peers_include_older_vehicles_when_they_were_the_same_age(peers_warehouse):
+    # LEM0N25 has completed year of life 1; A, P and Q completed theirs in 2024. Their Cost
+    # Factors scale their whole curve, so in year 1: corrective A 1,800, P 3,600, Q 900 ->
+    # peer average 2,100; LEM0N25 (2x its class) 3,600 -> 1.71x.
     with connect(peers_warehouse) as con:
         answer = compare_with_peers(con, "LEM0N25")
+
+    assert answer["year_of_life"] == 1
+    assert answer["peers"] == 3
+    assert answer["components"]["corrective_maintenance"] == {
+        "vehicle": 3_600.0,
+        "peer_average": 2_100.0,
+        "ratio": 1.71,
+    }
+
+
+def test_a_vehicle_with_no_peers_is_told_so(tmp_path):
+    path = tmp_path / "alone.duckdb"
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, [FIORINO])
+    con.close()
+    build(path, GOLDEN_ASSUMPTIONS, fleet=[fiorino("RIO2A24", 2024)])
+
+    with connect(path) as con:
+        answer = compare_with_peers(con, "RIO2A24")
 
     assert answer["peers"] == 0
     assert answer["components"] is None
