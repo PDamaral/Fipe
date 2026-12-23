@@ -619,6 +619,8 @@ def test_a_deferred_renewal_goes_first_the_next_year(tmp_path):
     #   2030: deferred first. D (131,700) still doesn't fit; C (51,700) does.
     #         Z, new in 2030, saves more (13,083.07) but takes 44,000: only 3,300 left.
     # Re-ranking by savings alone would have renewed Z and left C waiting again.
+    # Savings are taken against the Challenger's EAC as the mart stores it, in cents
+    # (39,365.95, exactly 39,365.9538): C's 6,599.3249 + 0.0038 rounds to 6,599.33.
     path = tmp_path / "deferred.duckdb"
     con = duckdb.connect(str(path))
     write_snapshot(con, SNAPSHOT_DATE, [FIORINO, FIORINO_FACELIFT])
@@ -644,7 +646,7 @@ def test_a_deferred_renewal_goes_first_the_next_year(tmp_path):
     assert [d["plate"] for d in first["deferred"]] == ["OLD3C18", "OLD2B18"]
     assert [r["plate"] for r in second["renewals"]] == ["OLD2B18"]
     assert second["renewals"][0]["capital"] == 51_700.0
-    assert second["renewals"][0]["savings_from_renewing"] == pytest.approx(6_599.32, abs=0.01)
+    assert second["renewals"][0]["savings_from_renewing"] == 6_599.33
     assert [(d["plate"], d["deferred_since"]) for d in second["deferred"]] == [
         ("OLD3C18", 2029),
         ("ZED7A24", 2030),
