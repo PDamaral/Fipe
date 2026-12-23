@@ -43,6 +43,7 @@ IMPLEMENT_ASSUMPTION_COLUMNS = {
     "transfer_cost": "float64",
     "resale_factor": "float64",
 }
+DEFAULT_WAREHOUSE = Path(os.environ.get("FLEET_WAREHOUSE_PATH", "data/fleet_intelligence.duckdb"))
 DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
 
 

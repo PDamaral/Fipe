@@ -27,6 +27,10 @@ EVENT_COLUMNS = (
     "liters", "odometer_km", "note", "corrects_event_id",
 )
 NEXT_RUN = "It will be reflected in the metrics after the next pipeline run."
+# An event counts until a later event corrects it. For queries aliasing the event as e.
+IN_EFFECT = (
+    "not exists (select 1 from operational_events c where c.corrects_event_id = e.event_id)"
+)
 
 
 def ensure_tables(con) -> None:
@@ -131,8 +135,7 @@ def list_operational_events(con, plate: str) -> dict:
     rows = con.execute(
         f"""
         select {', '.join(EVENT_COLUMNS)},
-               exists (select 1 from operational_events c
-                       where c.corrects_event_id = e.event_id) as corrected
+               not ({IN_EFFECT}) as corrected
         from operational_events as e
         where plate = ?
         order by recorded_at, event_id
@@ -154,19 +157,19 @@ def _rejected(reason: str) -> dict:
 
 def _normalize(event: dict) -> tuple[dict, list[str]]:
     problems = []
-    kind_of_event = str(event.get("type", "")).strip().lower()
-    if kind_of_event not in EVENT_TYPES:
+    event_type = str(event.get("type", "")).strip().lower()
+    if event_type not in EVENT_TYPES:
         return dict(event), [f"Type must be one of {', '.join(EVENT_TYPES)}."]
-    normalized: dict = {"type": kind_of_event, "plate": str(event.get("plate", "")).strip().upper()}
+    normalized: dict = {"type": event_type, "plate": str(event.get("plate", "")).strip().upper()}
     try:
         normalized["date"] = dt.date.fromisoformat(str(event.get("date"))).isoformat()
     except ValueError:
         problems.append("Date must be a day in YYYY-MM-DD format.")
         normalized["date"] = event.get("date")
-    for field in FIELDS[kind_of_event]:
+    for field in FIELDS[event_type]:
         value = event.get(field)
         if value is None:
-            problems.append(f"{field} is required for a {kind_of_event}.")
+            problems.append(f"{field} is required for a {event_type}.")
         elif field == "kind":
             value = str(value).strip().lower()
             if value not in MAINTENANCE_KINDS:
@@ -181,9 +184,9 @@ def _normalize(event: dict) -> tuple[dict, list[str]]:
         normalized["note"] = str(event["note"]).strip()
     if event.get("corrects_event_id"):
         normalized["corrects_event_id"] = str(event["corrects_event_id"]).strip()
-    unknown = set(event) - {"type", "plate", "date", "note", "corrects_event_id", *FIELDS[kind_of_event]}
+    unknown = set(event) - {"type", "plate", "date", "note", "corrects_event_id", *FIELDS[event_type]}
     if unknown:
-        problems.append(f"Not part of a {kind_of_event}: {', '.join(sorted(unknown))}.")
+        problems.append(f"Not part of a {event_type}: {', '.join(sorted(unknown))}.")
     return normalized, problems
 
 
@@ -225,10 +228,10 @@ def _validate(con, event: dict, today: dt.date) -> list[str]:
 
 
 def _is_corrected(con, event_id: str) -> bool:
-    (count,) = con.execute(
-        "select count(*) from operational_events where corrects_event_id = ?", [event_id]
+    (in_effect,) = con.execute(
+        f"select {IN_EFFECT} from operational_events as e where event_id = ?", [event_id]
     ).fetchone()
-    return count > 0
+    return not in_effect
 
 
 def _check_odometer(con, event: dict, date: dt.date) -> list[str]:
@@ -236,10 +239,9 @@ def _check_odometer(con, event: dict, date: dt.date) -> list[str]:
     being corrected no longer counts)."""
     replaced = event.get("corrects_event_id")
     readings = con.execute(
-        """
+        f"""
         select date, odometer_km from operational_events as e
-        where plate = ? and odometer_km is not null
-          and not exists (select 1 from operational_events c where c.corrects_event_id = e.event_id)
+        where plate = ? and odometer_km is not null and {IN_EFFECT}
           and event_id is distinct from ?
         """,
         [event["plate"], replaced],

@@ -6,14 +6,13 @@ from FLEET_WAREHOUSE_PATH; every tool opens its own read-only connection.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from fleet_intelligence import events, tools
-from fleet_intelligence.warehouse import connect, connect_for_writing
+from fleet_intelligence import events, plan, tools
+from fleet_intelligence.warehouse import DEFAULT_WAREHOUSE, connect, connect_for_writing
 
 INSTRUCTIONS = """\
 Fleet Intelligence helps a Fleet Manager decide when to renew each Vehicle of a logistics
@@ -45,15 +44,15 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
             plate: the Vehicle's license plate, for example RIO2A24.
         """
         with connect(warehouse_path) as con:
-            return tools.explain_vehicle_cost(con, plate.strip().upper())
+            return tools.explain_vehicle_cost(con, plate)
 
     @server.tool(annotations=READ_ONLY)
     def list_renewal_candidates(year: int, vehicle_class: str | None = None) -> dict:
         """List the Renewal Candidates for a year: Vehicles (Defenders) whose cost of keeping
-        them one more year exceeds the Equivalent Annual Cost of a new Vehicle of the same
-        FIPE Model (their Challenger), biggest savings first, in BRL. For each Implement on a
-        candidate (refrigerated box, tail lift...), says whether to transfer it to the new
-        Vehicle or buy a new one, and what that saves. Vehicles that can't be evaluated are
+        them one more year exceeds the Equivalent Annual Cost of their Challenger (a 0 km
+        Vehicle of the same FIPE Model), biggest savings first, in BRL. For each Implement on a
+        candidate (refrigerated box, tail lift...), says whether to transfer it to the
+        Challenger or buy a new one, and what that saves. Vehicles that can't be evaluated are
         listed separately with the reason; never treat them as "keep".
 
         Args:
@@ -79,7 +78,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
             capital_cap_per_year: optional, the most capital finance allows per year.
         """
         with connect(warehouse_path) as con:
-            return tools.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
+            return plan.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
 
     @server.tool(annotations=APPEND_ONLY)
     def preview_operational_event(event: dict) -> dict:
@@ -125,9 +124,8 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
     return server
 
 
-def main() -> None:
-    path = os.environ.get("FLEET_WAREHOUSE_PATH", "data/fleet_intelligence.duckdb")
-    create_server(Path(path)).run("stdio")
+def main(warehouse_path: str | Path = DEFAULT_WAREHOUSE) -> None:
+    create_server(warehouse_path).run("stdio")
 
 
 if __name__ == "__main__":
