@@ -1,4 +1,6 @@
--- How each Vehicle's costs compare with its Vehicle Class curve, per cost component
+-- How each Vehicle's costs compare with its Vehicle Class curve, per cost component. Fuel
+-- compares liters, not money: it measures the Vehicle's efficiency, so a change in fuel
+-- price (a what-if scenario) still reaches its costs.
 -- (ADR 0008): observed cost over the months of history divided by what the class curve
 -- expects for those same months (one twelfth of the yearly curve at that year of life).
 -- Only months that report a component count for it (Operational Events report some, not
@@ -15,8 +17,8 @@ with history as (
 compared as (
     select
         h.plate,
-        sum(h.fuel_cost) as fuel_observed,
-        sum(case when h.fuel_cost is not null then c.fuel / 12 end) as fuel_expected,
+        sum(h.fuel_liters) as fuel_observed,
+        sum(case when h.fuel_liters is not null then c.fuel_liters / 12 end) as fuel_expected,
         sum(h.preventive_cost) as preventive_observed,
         sum(case when h.preventive_cost is not null then c.preventive_maintenance / 12 end) as preventive_expected,
         sum(h.corrective_cost) as corrective_observed,

@@ -90,6 +90,10 @@ _Avoid_: budget, CAPEX plan
 A fact about a Vehicle's use recorded by the Fleet Manager: a maintenance, a refuelling or an odometer reading. Never edited or deleted once recorded: a mistake is fixed by a correcting event that replaces it, and the original stays on record.
 _Avoid_: log, entry, transaction
 
+**Scenario**:
+A what-if: the same cost model rerun with some assumptions changed (Discount Rate, fuel prices, a Vehicle's km per month), on a throwaway copy. Its answers are always labeled as a simulation; the official metrics never change.
+_Avoid_: forecast, projection, simulation run
+
 ### Cost of ownership
 
 **Equivalent Annual Cost**:
@@ -129,7 +133,7 @@ The operating cost a Vehicle Class is expected to have at each year of life, set
 _Avoid_: benchmark, baseline, standard cost
 
 **Cost Factor**:
-How a Vehicle's history compares with its Class Cost Curve for one cost component: 1.0 is as expected, 2.0 is twice. It scales the Vehicle's projected costs at every age.
+How a Vehicle's history compares with its Class Cost Curve for one cost component: 1.0 is as expected, 2.0 is twice. Fuel compares liters, not money, so it measures efficiency and not the price paid. It scales the Vehicle's projected costs at every age.
 _Avoid_: multiplier, score, index
 
 **Downtime Cost**:
