@@ -116,6 +116,10 @@ _Avoid_: repair, breakdown cost
 Yearly costs that don't depend on use: IPVA, insurance and licensing. IPVA follows the FIPE Price.
 _Avoid_: overhead, taxes
 
+**Peer Benchmark**:
+The average cost of the other Vehicles of a Vehicle's Class in the same year of life, never counting the Vehicle itself. Where the Cost Factor compares a Vehicle with what its class is expected to cost, the Peer Benchmark compares it with what its peers actually cost.
+_Avoid_: class average, fleet average, benchmark (alone)
+
 **Downtime**:
 Days a Vehicle can't work because it is in maintenance.
 _Avoid_: idle time, parada

@@ -83,6 +83,19 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return plan.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
 
+    @server.tool(annotations=READ_ONLY)
+    def compare_with_peers(plate: str) -> dict:
+        """Compare a Vehicle with its peers: the other Vehicles of its Vehicle Class in the
+        same year of life (its latest completed one), per cost component, in BRL. A ratio of
+        2.0 means it cost twice its peers' average. Use it to tell an unlucky Vehicle from a
+        normal one; explain_vehicle_cost compares it with the Class Cost Curve instead.
+
+        Args:
+            plate: the Vehicle's license plate.
+        """
+        with connect(warehouse_path) as con:
+            return tools.compare_with_peers(con, plate)
+
     @server.tool(annotations=APPEND_ONLY)
     def preview_operational_event(event: dict) -> dict:
         """Check an Operational Event the Fleet Manager wants to record, without recording it.

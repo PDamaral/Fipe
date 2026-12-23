@@ -1,6 +1,5 @@
 """Seam 1: compare a Vehicle with the other Vehicles of its Vehicle Class at the same age."""
 
-import duckdb
 import pytest
 
 from fipe_pipeline.snapshots import write_snapshot
@@ -14,6 +13,7 @@ from tests.test_tools import (
     fiorino,
 )
 
+duckdb = pytest.importorskip("duckdb")
 pytest.importorskip("dbt")
 
 

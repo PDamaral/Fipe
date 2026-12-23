@@ -170,3 +170,75 @@ def _implement_decision(decision: marts.ImplementDecision) -> dict:
     if decision.transfer_equivalent_annual_cost is None:
         answer["note"] = "No useful life left: it can't be transferred."
     return answer
+
+
+BENCHMARK_COMPONENTS = (
+    "depreciation",
+    "fuel",
+    "preventive_maintenance",
+    "corrective_maintenance",
+    "tires",
+    "fixed_costs",
+    "downtime_cost",
+)
+
+
+def compare_with_peers(con, plate: str) -> dict:
+    """A Vehicle's latest completed year of life against its Peer Benchmark: the other
+    Vehicles of its Vehicle Class in that same year of life, per cost component."""
+    plate = plate.strip().upper()
+    vehicle = con.execute(
+        "select vehicle_class_label, fipe_snapshot_date, not_evaluable_reason "
+        "from mart_vehicles where plate = ?",
+        [plate],
+    ).fetchone()
+    if vehicle is None:
+        raise LookupError(f"No Vehicle with plate {plate} in the Fleet.")
+    label, snapshot, not_evaluable_reason = vehicle
+    base = {
+        "plate": plate,
+        "vehicle_class": label,
+        "fipe_snapshot_date": str(snapshot),
+        "currency": "BRL",
+    }
+    if not_evaluable_reason is not None:
+        return {**base, "evaluable": False, "reason": not_evaluable_reason}
+
+    columns = [*BENCHMARK_COMPONENTS, "total_cost"]
+    selected = ", ".join(
+        f"{c}, {c}_peer_average, {c}_ratio" for c in columns
+    )
+    row = con.execute(
+        f"select year_of_life, peers, {selected} from mart_vehicle_peer_benchmark "
+        "where plate = ?",
+        [plate],
+    ).fetchone()
+    if row is None:
+        return {
+            **base,
+            "peers": 0,
+            "components": None,
+            "total": None,
+            "note": "It hasn't completed a year of life yet: nothing to compare.",
+        }
+    year_of_life, peers, *values = row
+    figures = {
+        column: {
+            "vehicle": float(values[3 * n]),
+            "peer_average": None if values[3 * n + 1] is None else float(values[3 * n + 1]),
+            "ratio": None if values[3 * n + 2] is None else float(values[3 * n + 2]),
+        }
+        for n, column in enumerate(columns)
+    }
+    answer = {**base, "year_of_life": int(year_of_life), "peers": int(peers)}
+    if peers == 0:
+        return {
+            **answer,
+            "components": None,
+            "total": None,
+            "note": f"There is no other {label} in its year of life {year_of_life}: "
+            "no peers to compare with. Its cost against the Class Cost Curve is in "
+            "explain_vehicle_cost.",
+        }
+    total = figures.pop("total_cost")
+    return {**answer, "components": figures, "total": total}

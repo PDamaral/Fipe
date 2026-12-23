@@ -117,3 +117,22 @@ models:
         tests: [unique, not_null]
       - name: total_renewal_capital
         tests: [not_null]
+
+  - name: mart_class_benchmark
+    description: Average cost of each Vehicle Class at each completed year of life.
+    columns:
+      - name: vehicles
+        tests: [not_null]
+
+  - name: mart_vehicle_peer_benchmark
+    description: Each Vehicle's latest completed year next to the average of its peers (same Vehicle Class and year of life, itself excluded).
+    columns:
+      - name: plate
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('mart_vehicles')
+              field: plate
+      - name: peers
+        tests: [not_null]
