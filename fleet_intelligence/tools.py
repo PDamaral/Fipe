@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fleet_intelligence import marts
+from fleet_intelligence import charts, marts
 
 COST_COMPONENTS = (
     "depreciation",
@@ -242,3 +242,83 @@ def compare_with_peers(con, plate: str) -> dict:
         }
     total = figures.pop("total_cost")
     return {**answer, "components": figures, "total": total}
+
+
+COMPONENT_LABELS = {
+    "depreciation": "Depreciation",
+    "fuel": "Fuel",
+    "preventive_maintenance": "Preventive Maintenance",
+    "corrective_maintenance": "Corrective Maintenance",
+    "tires": "Tires",
+    "fixed_costs": "Fixed Costs",
+    "downtime_cost": "Downtime Cost",
+}
+
+
+def get_equivalent_annual_cost_curve(con, plate: str) -> dict:
+    """A Vehicle's Equivalent Annual Cost for keeping it 1, 2, ... years, its Economic Life
+    (the lowest point) and a chart of the curve."""
+    plate = plate.strip().upper()
+    vehicle = con.execute(
+        "select vehicle_class_label, age, fipe_snapshot_date, economic_life_years, "
+        "economic_life_equivalent_annual_cost, not_evaluable_reason "
+        "from mart_vehicles where plate = ?",
+        [plate],
+    ).fetchone()
+    if vehicle is None:
+        raise LookupError(f"No Vehicle with plate {plate} in the Fleet.")
+    label, age, snapshot, life, lowest, not_evaluable_reason = vehicle
+    if not_evaluable_reason is not None:
+        return {"plate": plate, "vehicle_class": label, "fipe_snapshot_date": str(snapshot),
+                "evaluable": False, "reason": not_evaluable_reason}
+    curve = [
+        (int(years), float(eac))
+        for years, eac in con.execute(
+            "select years_kept, equivalent_annual_cost from mart_vehicle_equivalent_annual_cost "
+            "where plate = ? order by years_kept",
+            [plate],
+        ).fetchall()
+    ]
+    return {
+        "plate": plate,
+        "vehicle_class": label,
+        "age": int(age),
+        "fipe_snapshot_date": str(snapshot),
+        "currency": "BRL",
+        "curve": [{"years_kept": n, "equivalent_annual_cost": eac} for n, eac in curve],
+        "economic_life": {"years": int(life), "equivalent_annual_cost": float(lowest)},
+        "chart": charts.equivalent_annual_cost_curve(
+            plate, label, curve, int(life), float(lowest), int(age)
+        ),
+    }
+
+
+def get_class_cost_breakdown(con) -> dict:
+    """What a Vehicle of each Vehicle Class costs per year on average, by cost component,
+    with a chart."""
+    snapshot_date, _ = marts.fipe_snapshot(con)
+    rows = con.execute(
+        f"select vehicle_class_label, vehicle_years, {', '.join(COMPONENT_LABELS)} "
+        "from mart_class_cost_breakdown order by vehicle_class_label"
+    ).fetchall()
+    classes = [
+        {
+            "vehicle_class": label,
+            "vehicle_years": int(vehicle_years),
+            "components": {
+                name: float(value) for name, value in zip(COMPONENT_LABELS, values, strict=True)
+            },
+        }
+        for label, vehicle_years, *values in rows
+    ]
+    for entry in classes:
+        entry["total"] = round(sum(entry["components"].values()), 2)
+    return {
+        "fipe_snapshot_date": snapshot_date,
+        "currency": "BRL",
+        "per": "Vehicle-year",
+        "classes": classes,
+        "chart": charts.class_cost_breakdown(
+            [(c["vehicle_class"], c["components"]) for c in classes], COMPONENT_LABELS
+        ),
+    }

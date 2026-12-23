@@ -136,3 +136,11 @@ models:
               field: plate
       - name: peers
         tests: [not_null]
+
+  - name: mart_class_cost_breakdown
+    description: Average cost per Vehicle-year of each Vehicle Class, by cost component.
+    columns:
+      - name: vehicle_class
+        tests: [unique, not_null]
+      - name: vehicle_years
+        tests: [not_null]

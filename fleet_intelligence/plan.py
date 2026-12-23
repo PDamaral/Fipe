@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fleet_intelligence import marts
+from fleet_intelligence import charts, marts
 
 MAX_PLAN_YEARS = 10  # must match the dbt var plan_horizon_years
 
@@ -79,6 +79,7 @@ def get_renewal_plan(
         "years": years,
         # Still deferred in the last year: renewing them needs more capital or more time.
         "not_renewed_within_horizon": deferred,
+        "chart": _capital_chart(years, capital_cap_per_year),
     }
 
 
@@ -106,7 +107,12 @@ def _plan_from_mart(con, first_year: int, last_year: int, snapshot_date: str) ->
         "currency": "BRL",
         "years": years,
         "not_renewed_within_horizon": [],
+        "chart": _capital_chart(years, None),
     }
+
+
+def _capital_chart(years: list[dict], cap: float | None) -> dict:
+    return charts.renewal_capital([(y["year"], y["total_capital"]) for y in years], cap)
 
 
 def _renewal(candidate: marts.RenewalCandidate, implements: list) -> dict:
