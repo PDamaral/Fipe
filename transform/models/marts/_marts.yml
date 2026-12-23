@@ -30,3 +30,67 @@ models:
     columns:
       - name: equivalent_annual_cost
         tests: [not_null]
+
+  - name: mart_vehicle_keep_cost
+    description: Cost of keeping each Defender one more year, per calendar year, next to its Challenger.
+    columns:
+      - name: plate
+        tests:
+          - not_null
+          - relationships:
+              to: ref('mart_vehicles')
+              field: plate
+      - name: keep_one_more_year_cost
+        tests: [not_null]
+      - name: challenger_equivalent_annual_cost
+        tests: [not_null]
+      - name: savings_from_renewing
+        tests: [not_null]
+
+  - name: mart_challengers
+    description: Each Challenger's Economic Life and lowest Equivalent Annual Cost.
+    columns:
+      - name: zero_km_price
+        tests: [not_null]
+      - name: equivalent_annual_cost
+        tests: [not_null]
+
+  - name: mart_renewal_capital
+    description: Renewal Capital a Renewal takes at the start of each calendar year.
+    columns:
+      - name: plate
+        tests:
+          - not_null
+          - relationships:
+              to: ref('mart_vehicles')
+              field: plate
+      - name: challenger_price
+        tests: [not_null]
+      - name: defender_resale_value
+        tests: [not_null]
+      - name: capital
+        tests: [not_null]
+
+  - name: mart_implement_renewal
+    description: Transfer or buy new, for each Implement at each possible Renewal year.
+    columns:
+      - name: implement_id
+        tests: [not_null]
+      - name: decision
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['transfer', 'buy new']
+      - name: capital
+        tests: [not_null]
+
+  - name: mart_implements
+    description: Each Implement today, costed apart from its Vehicle.
+    columns:
+      - name: implement_id
+        tests: [unique, not_null]
+      - name: plate
+        tests:
+          - relationships:
+              to: ref('mart_vehicles')
+              field: plate
