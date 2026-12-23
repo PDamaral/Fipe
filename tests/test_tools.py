@@ -652,3 +652,22 @@ def test_a_deferred_renewal_goes_first_the_next_year(tmp_path):
     zed = second["deferred"][1]
     assert zed["savings_from_renewing"] == pytest.approx(13_083.07, abs=0.01)
     assert zed["capital"] == 44_000.0
+
+
+def test_the_uncapped_plan_is_the_tested_mart_and_the_cap_rule_reproduces_it(
+    renewal_warehouse,
+):
+    # ADR 0009: with no cap, the plan is read from mart_renewal_plan; applying the
+    # question-time rule with a cap no Renewal reaches must give exactly the same plan.
+    with connect(renewal_warehouse) as con:
+        from_mart = get_renewal_plan(con, 2027, 2030)
+        by_rule = get_renewal_plan(con, 2027, 2030, capital_cap_per_year=10**12)
+
+    def summary(plan):
+        return [
+            (y["year"], [r["plate"] for r in y["renewals"]], y["total_capital"])
+            for y in plan["years"]
+        ]
+
+    assert summary(from_mart) == summary(by_rule)
+    assert summary(from_mart)[0] == (2027, ["OLD3C18", "LEM0N25"], 152_500.0)
