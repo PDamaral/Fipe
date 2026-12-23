@@ -11,7 +11,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from fleet_intelligence import events, plan, tools
+from fleet_intelligence import events, plan, simulation, tools
 from fleet_intelligence.warehouse import DEFAULT_WAREHOUSE, connect, connect_for_writing
 
 INSTRUCTIONS = """\
@@ -95,6 +95,28 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         """
         with connect(warehouse_path) as con:
             return tools.compare_with_peers(con, plate)
+
+    @server.tool(annotations=READ_ONLY)
+    def simulate_scenario(
+        year: int,
+        discount_rate: float | None = None,
+        fuel_prices: dict[str, float] | None = None,
+        km_per_month: dict[str, float] | None = None,
+    ) -> dict:
+        """What if? Rerun the cost model with some assumptions changed and see the Renewal
+        Candidates for a year and which Vehicles' Economic Life moves, in BRL. Runs on a
+        throwaway copy (takes several seconds): the official metrics never change. Always
+        tell the Fleet Manager the answer is a simulation and which assumptions changed.
+
+        Args:
+            year: the calendar year to list Renewal Candidates for.
+            discount_rate: optional, such as 0.15 for 15% a year.
+            fuel_prices: optional, BRL per liter by fuel, such as {"diesel": 7.80}.
+            km_per_month: optional, by plate, such as {"RIO2A24": 2000}.
+        """
+        return simulation.simulate_scenario(
+            warehouse_path, year, discount_rate, fuel_prices, km_per_month
+        )
 
     @server.tool(annotations=APPEND_ONLY)
     def preview_operational_event(event: dict) -> dict:

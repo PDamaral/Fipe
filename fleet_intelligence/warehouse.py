@@ -75,6 +75,11 @@ def build(
         vehicles = pd.DataFrame(fleet)
         _replace_table(con, "fleet_vehicles", vehicles)
         ensure_tables(con)  # Operational Events survive every rebuild
+        _replace_table(  # what-if overrides live only in a scenario's copy
+            con,
+            "vehicle_overrides",
+            pd.DataFrame({"plate": pd.Series(dtype="string"), "km_per_month": pd.Series(dtype="float64")}),
+        )
         _replace_table(
             con, "vehicle_monthly_history", pd.DataFrame(history or [], columns=list(HISTORY_COLUMNS)).astype(HISTORY_COLUMNS)
         )
@@ -116,7 +121,7 @@ def build(
     finally:
         con.close()
 
-    _run_dbt(path)
+    run_dbt(path)
     return vehicles["plate"].tolist()
 
 
@@ -157,8 +162,8 @@ def _replace_table(con, name: str, frame: pd.DataFrame) -> None:
         con.unregister("_frame")
 
 
-def _run_dbt(path: str | Path) -> None:
-    """Run `dbt build` in its own process.
+def run_dbt(path: str | Path) -> None:
+    """Run `dbt build` (models and data tests) on a warehouse, in its own process.
 
     dbt-duckdb keeps its connection open for the life of the process, which would lock the
     warehouse file against the read-only connections the tools open afterwards.

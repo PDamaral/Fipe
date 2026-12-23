@@ -75,3 +75,13 @@ def test_the_only_tools_that_write_are_previewing_and_recording_operational_even
     assert by_name["record_operational_event"].annotations.destructive_hint is False
     assert "confirm" in by_name["record_operational_event"].description
     assert by_name["list_operational_events"].annotations.read_only_hint is True
+
+
+def test_the_simulation_is_exposed_as_read_only(tmp_path):
+    server = create_server(tmp_path / "fleet.duckdb")
+
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+
+    assert tools["simulate_scenario"].annotations.read_only_hint is True
+    assert tools["simulate_scenario"].input_schema["required"] == ["year"]
+    assert "simulation" in tools["simulate_scenario"].description
