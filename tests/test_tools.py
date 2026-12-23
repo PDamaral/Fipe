@@ -23,8 +23,8 @@ FIORINO = pd.DataFrame(
         "codigo_fipe": "001234-5",
         "marca": "Fiat",
         "modelo": "Fiorino Endurance 1.4",
-        "ano_modelo": pd.array([None, 2027, *range(2025, 2013, -1)], dtype="Int64"),
-        "is_zero_km": [True] + [False] * 13,
+        "ano_modelo": pd.array([None, 2027, *range(2025, 2012, -1)], dtype="Int64"),
+        "is_zero_km": [True] + [False] * 14,
         "combustivel": "Flex",
         "sigla_combustivel": "F",
         "mes_referencia": "dezembro de 2026",
@@ -32,7 +32,7 @@ FIORINO = pd.DataFrame(
             100_000.0, 102_000.0,  # 0 km, next year's model
             85_000.0, 75_000.0, 68_000.0, 63_000.0, 59_000.0,  # ages 1-5
             56_000.0, 54_000.0, 52_000.0, 50_500.0, 49_500.0,  # ages 6-10
-            48_800.0, 48_300.0,  # ages 11-12
+            48_800.0, 48_300.0, 47_900.0,  # ages 11-13
         ],
     }
 )[COLUMNS]
@@ -595,3 +595,60 @@ def test_a_renewal_bigger_than_the_cap_is_reported_not_silently_dropped(renewal_
     assert second["renewals"] == []
     assert [(d["plate"], d["capital"]) for d in second["deferred"]] == [("OLD3C18", 127_500.0)]
     assert [v["plate"] for v in plan["not_renewed_within_horizon"]] == ["OLD3C18"]
+
+
+# A FIPE Model whose price drops hard between ages 6 and 7 (say, at the end of the
+# warranty): its Challenger is unchanged (lowest EAC 39,365.95 at 6 years), but a 2024
+# Defender jumps from not worth renewing in 2029 to the biggest new saving in 2030.
+FIORINO_FACELIFT = FIORINO.assign(
+    codigo_fipe="003333-3",
+    modelo="Fiorino Facelift",
+    valor=[
+        100_000.0, 102_000.0,
+        85_000.0, 75_000.0, 68_000.0, 63_000.0, 59_000.0,
+        56_000.0, 44_000.0, 43_000.0, 42_000.0, 41_000.0,
+        40_500.0, 40_000.0, 39_600.0,
+    ],
+)
+
+
+def test_a_deferred_renewal_goes_first_the_next_year(tmp_path):
+    # Worked by hand. Cap 55,000 a year, plan 2029-2030.
+    #   2029: D saves 66,152.04 but takes 131,200: deferred. B (7,284.73, 41,000) fits.
+    #         C (601.58, 51,200) no longer fits the 14,000 left: deferred.
+    #   2030: deferred first. D (131,700) still doesn't fit; C (51,700) does.
+    #         Z, new in 2030, saves more (13,083.07) but takes 44,000: only 3,300 left.
+    # Re-ranking by savings alone would have renewed Z and left C waiting again.
+    path = tmp_path / "deferred.duckdb"
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, [FIORINO, FIORINO_FACELIFT])
+    con.close()
+    build(
+        path,
+        GOLDEN_ASSUMPTIONS,
+        fleet=[
+            fiorino("LEM0N25", 2025),
+            fiorino("OLD2B18", 2018),
+            fiorino("OLD3C18", 2018),
+            fiorino("ZED7A24", 2024, codigo_fipe="003333-3"),
+        ],
+        history=LEMON_HISTORY + RELIABLE_HISTORY,
+        implements=RENEWAL_IMPLEMENTS,
+    )
+
+    with connect(path) as con:
+        plan = get_renewal_plan(con, 2029, 2030, capital_cap_per_year=55_000)
+
+    first, second = plan["years"]
+    assert [r["plate"] for r in first["renewals"]] == ["LEM0N25"]
+    assert [d["plate"] for d in first["deferred"]] == ["OLD3C18", "OLD2B18"]
+    assert [r["plate"] for r in second["renewals"]] == ["OLD2B18"]
+    assert second["renewals"][0]["capital"] == 51_700.0
+    assert second["renewals"][0]["savings_from_renewing"] == pytest.approx(6_599.32, abs=0.01)
+    assert [(d["plate"], d["deferred_since"]) for d in second["deferred"]] == [
+        ("OLD3C18", 2029),
+        ("ZED7A24", 2030),
+    ]
+    zed = second["deferred"][1]
+    assert zed["savings_from_renewing"] == pytest.approx(13_083.07, abs=0.01)
+    assert zed["capital"] == 44_000.0
