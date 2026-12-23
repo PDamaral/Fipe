@@ -27,7 +27,7 @@ def test_a_negative_renewal_capital_fails_the_build(tmp_path):
     catalog = copy.deepcopy(GOLDEN_CATALOG)
     catalog["implements"]["refrigerated_box"]["transfer_cost"] = -4_000.0
 
-    with pytest.raises(RuntimeError, match="assert_renewal_capital_is_not_negative"):
+    with pytest.raises(RuntimeError, match="assert_implement_capital_is_not_negative"):
         build(
             path,
             Assumptions.from_dict(catalog),
