@@ -100,7 +100,10 @@ def generate_history(
         usage = rng.normal(1.0, 0.10)
         efficiency = rng.normal(1.0, 0.05)
         wear = rng.lognormal(0.0, 0.30)
-        first = max(start, pd.Period(f"{vehicle['ano_modelo']}-01", freq="M"))
+        new = pd.Period(f"{vehicle['ano_modelo']}-01", freq="M")
+        first = max(start, new)
+        # The odometer before the window: its usual mileage for every month since new.
+        odometer = c.km_per_month * usage * (first - new).n
         for month in pd.period_range(first, end, freq="M"):
             t = month.year - vehicle["ano_modelo"] + 1
             km = max(0.0, c.km_per_month * usage * rng.normal(1.0, 0.10))
@@ -116,11 +119,13 @@ def generate_history(
                 c.downtime_days_per_year_new * (1 + c.downtime_growth_per_year) ** (t - 1)
                 / 12 * wear
             )
+            odometer += km
             history.append(
                 {
                     "plate": vehicle["plate"],
                     "month": str(month),
                     "km": round(km, 1),
+                    "odometer_km": round(odometer, 1),
                     "fuel_liters": round(liters, 2),
                     "fuel_cost": round(liters * fuel_price, 2),
                     "preventive_cost": round(

@@ -3,14 +3,15 @@
 with history as (
     select
         plate, month, km, fuel_liters, fuel_cost, preventive_cost, corrective_cost,
-        tire_cost, downtime_days, 'history' as source
+        tire_cost, downtime_days, odometer_km, 'history' as source
     from {{ source('raw', 'vehicle_monthly_history') }}
 
     union all
 
     select
         plate, month, km, fuel_liters, fuel_cost, preventive_cost, corrective_cost,
-        tire_cost, downtime_days, 'operational_event' as source
+        tire_cost, downtime_days, cast(null as double) as odometer_km,
+        'operational_event' as source
     from {{ ref('stg_operational_event_months') }}
 )
 
