@@ -45,8 +45,8 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
     def explain_vehicle_cost(plate: str) -> dict:
         """Explain why a Vehicle costs what it does, in BRL: its cost of ownership for each
         year of life so far (Depreciation, fuel, Preventive and Corrective Maintenance, tires,
-        Fixed Costs, Downtime Cost), its Equivalent Annual Cost so far, its Economic Life, how
-        each cost compares with its Vehicle Class (1.0 = as expected, 2.0 = twice), its
+        Fixed Costs, Downtime days and their cost), its Equivalent Annual Cost so far, its
+        Economic Life, how each cost compares with its Vehicle Class (1.0 = as expected, 2.0 = twice), its
         mileage (latest odometer and km in the last 12 months), and its Implements with their
         own book value and maintenance (kept apart from the Vehicle's).
 
@@ -60,7 +60,8 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
     def list_renewal_candidates(year: int, vehicle_class: str | None = None) -> dict:
         """List the Renewal Candidates for a year: Vehicles (Defenders) whose cost of keeping
         them one more year exceeds the Equivalent Annual Cost of their Challenger (a 0 km
-        Vehicle of the same FIPE Model), biggest savings first, in BRL. For each Implement on a
+        Vehicle of the same FIPE Model), biggest savings first, in BRL, with each Defender's
+        age and Economic Life. For each Implement on a
         candidate (refrigerated box, tail lift...), says whether to transfer it to the
         Challenger or buy a new one, and what that saves. Vehicles that can't be evaluated are
         listed separately with the reason; never treat them as "keep".
