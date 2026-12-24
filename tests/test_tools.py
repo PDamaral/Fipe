@@ -119,6 +119,7 @@ def test_explains_a_vehicles_full_cost_and_economic_life(warehouse):
     #   fuel        = 12,000 km x 0.1 L/km x 1.05^(t-1) x 6.00
     #   preventive  = 12,000 x 0.10            corrective = 12,000 x 0.15 x 1.35^(t-1)
     #   tires       = 12,000 x 0.05            downtime   = 4 days x 1.35^(t-1) x 300
+    #   (Downtime days: 4.0 in year 1, 5.4 in year 2)
     #   fixed costs = 9% x value at start of year + 200
     # EAC(n) = (100,000 - V(n)/1.1^n + sum of yearly costs/1.1^t) x CRF(10%, n), lowest at
     # n = 6 (39,365.95) among n = 1..10: that is the Economic Life.
@@ -141,6 +142,7 @@ def test_explains_a_vehicles_full_cost_and_economic_life(warehouse):
             "corrective_maintenance": 1_800.0,
             "tires": 600.0,
             "fixed_costs": 9_200.0,
+            "downtime_days": 4.0,
             "downtime_cost": 1_200.0,
             "total": 36_200.0,
         },
@@ -152,6 +154,7 @@ def test_explains_a_vehicles_full_cost_and_economic_life(warehouse):
             "corrective_maintenance": 2_430.0,
             "tires": 600.0,
             "fixed_costs": 7_850.0,
+            "downtime_days": 5.4,
             "downtime_cost": 1_620.0,
             "total": 31_260.0,
         },
@@ -223,6 +226,7 @@ def test_a_vehicle_that_wears_faster_than_its_class_reaches_economic_life_sooner
             "corrective_maintenance": 3_600.0,
             "tires": 600.0,
             "fixed_costs": 9_200.0,
+            "downtime_days": 8.0,
             "downtime_cost": 2_400.0,
             "total": 39_200.0,
         }
@@ -662,3 +666,21 @@ def test_the_uncapped_plan_is_the_tested_mart_and_the_cap_rule_reproduces_it(
 
     assert summary(from_mart) == summary(by_rule)
     assert summary(from_mart)[0] == (2027, ["OLD3C18", "LEM0N25"], 152_500.0)
+
+
+def test_renewal_candidates_show_the_defenders_age_and_economic_life(renewal_warehouse):
+    # Worked by hand (same model as above). D is 8 and on its class curve: Economic Life 6
+    # years (39,365.95). B is 1 and wears twice its class: Economic Life 4 years (44,785.12).
+    with connect(renewal_warehouse) as con:
+        candidates = {c["plate"]: c for c in list_renewal_candidates(con, 2027)["candidates"]}
+
+    assert candidates["OLD3C18"]["age"] == 8
+    assert candidates["OLD3C18"]["economic_life"] == {
+        "years": 6,
+        "equivalent_annual_cost": 39_365.95,
+    }
+    assert candidates["LEM0N25"]["age"] == 1
+    assert candidates["LEM0N25"]["economic_life"] == {
+        "years": 4,
+        "equivalent_annual_cost": 44_785.12,
+    }
