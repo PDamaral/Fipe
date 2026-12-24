@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from fleet_intelligence import charts, marts
+from fleet_intelligence.marts import with_provenance
 
 MAX_PLAN_YEARS = 10  # must match the dbt var plan_horizon_years
 
 
+@with_provenance
 def get_renewal_plan(
     con, first_year: int, last_year: int, capital_cap_per_year: float | None = None
 ) -> dict:

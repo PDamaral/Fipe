@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import subprocess
 import sys
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -63,12 +65,14 @@ def build(
     """
     import duckdb
 
+    run_id = str(uuid.uuid4())
     con = duckdb.connect(str(path))
     try:
         snapshot = latest_snapshot(con)
         if snapshot is None:
             raise RuntimeError("The warehouse has no FIPE Snapshot yet: crawl FIPE first.")
-        if fleet is None:
+        synthetic = fleet is None
+        if synthetic:
             fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
             history = generate_history(fleet, snapshot.date, assumptions, seed)
             implements = generate_implements(fleet, snapshot.date, assumptions, seed)
@@ -118,11 +122,69 @@ def build(
                 ]
             ),
         )
+        _start_pipeline_run(
+            con,
+            run_id=run_id,
+            fleet="synthetic" if synthetic else "provided",
+            seed=seed if synthetic else None,
+            assumptions_hash=assumptions.fingerprint(),
+            fipe_snapshot_date=snapshot.date,
+        )
     finally:
         con.close()
 
-    run_dbt(path)
+    try:
+        run_dbt(path)
+    except Exception:
+        _finish_pipeline_run(path, run_id, "failed")
+        raise
+    _finish_pipeline_run(path, run_id, "succeeded")
     return vehicles["plate"].tolist()
+
+
+def _ensure_pipeline_runs(con) -> None:
+    """Every build is a Pipeline Run, appended and kept: the record of what each answer is
+    based on (story 42)."""
+    con.execute(
+        """
+        create table if not exists pipeline_runs (
+            run_id varchar primary key,
+            started_at timestamp not null,
+            finished_at timestamp,
+            status varchar not null,
+            fleet varchar not null,
+            seed integer,
+            assumptions_hash varchar not null,
+            fipe_snapshot_date varchar not null
+        )
+        """
+    )
+
+
+def _start_pipeline_run(con, **run) -> None:
+    _ensure_pipeline_runs(con)
+    con.execute(
+        "insert into pipeline_runs values (?, ?, null, 'running', ?, ?, ?, ?)",
+        [run["run_id"], _now(), run["fleet"], run["seed"], run["assumptions_hash"],
+         run["fipe_snapshot_date"]],
+    )
+
+
+def _finish_pipeline_run(path: str | Path, run_id: str, status: str) -> None:
+    import duckdb
+
+    con = duckdb.connect(str(path))
+    try:
+        con.execute(
+            "update pipeline_runs set status = ?, finished_at = ? where run_id = ?",
+            [status, _now(), run_id],
+        )
+    finally:
+        con.close()
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC).replace(tzinfo=None)
 
 
 @contextmanager

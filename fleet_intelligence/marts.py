@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 
 
@@ -181,3 +182,35 @@ def uncapped_renewal_plan(con, last_year: int) -> tuple[dict[int, list[str]], di
         ).fetchall()
     }
     return renewals, totals
+
+
+def provenance(con) -> dict:
+    """The FIPE Snapshot and the Pipeline Run the warehouse's metrics come from (story 42)."""
+    row = con.execute(
+        "select run_id, finished_at, fleet, seed, assumptions_hash, fipe_snapshot_date "
+        "from mart_pipeline_run"
+    ).fetchone()
+    if row is None:
+        return {"fipe_snapshot_date": None, "pipeline_run": None}
+    run_id, finished_at, fleet, seed, assumptions_hash, snapshot_date = row
+    return {
+        "fipe_snapshot_date": str(snapshot_date),
+        "pipeline_run": {
+            "run_id": run_id,
+            "finished_at": finished_at.isoformat(timespec="seconds"),
+            "fleet": fleet,
+            "seed": None if seed is None else int(seed),
+            "assumptions_hash": assumptions_hash,
+        },
+    }
+
+
+def with_provenance(tool):
+    """Every answer of a tool taking `con` first says which FIPE Snapshot and Pipeline Run
+    it is based on."""
+
+    @functools.wraps(tool)
+    def answer_with_provenance(con, *args, **kwargs):
+        return {**tool(con, *args, **kwargs), **provenance(con)}
+
+    return answer_with_provenance

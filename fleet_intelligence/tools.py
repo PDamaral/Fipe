@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fleet_intelligence import charts, marts
+from fleet_intelligence.marts import with_provenance
 
 COST_COMPONENTS = (
     "depreciation",
@@ -15,6 +16,7 @@ COST_COMPONENTS = (
 )
 
 
+@with_provenance
 def explain_vehicle_cost(con, plate: str) -> dict:
     """A Vehicle's cost of ownership year by year, its Equivalent Annual Cost so far, its
     Economic Life and how its costs compare with its Vehicle Class."""
@@ -122,6 +124,7 @@ def explain_vehicle_cost(con, plate: str) -> dict:
     }
 
 
+@with_provenance
 def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) -> dict:
     """The Defenders worth renewing in `year`: those whose cost of keeping them one more year
     exceeds their Challenger's Equivalent Annual Cost, the biggest savings first. Vehicles
@@ -183,6 +186,7 @@ BENCHMARK_COMPONENTS = (
 )
 
 
+@with_provenance
 def compare_with_peers(con, plate: str) -> dict:
     """A Vehicle's latest completed year of life against its Peer Benchmark: the other
     Vehicles of its Vehicle Class in that same year of life, per cost component."""
@@ -255,6 +259,7 @@ COMPONENT_LABELS = {
 }
 
 
+@with_provenance
 def get_equivalent_annual_cost_curve(con, plate: str) -> dict:
     """A Vehicle's Equivalent Annual Cost for keeping it 1, 2, ... years, its Economic Life
     (the lowest point) and a chart of the curve."""
@@ -293,6 +298,7 @@ def get_equivalent_annual_cost_curve(con, plate: str) -> dict:
     }
 
 
+@with_provenance
 def get_class_cost_breakdown(con) -> dict:
     """What a Vehicle of each Vehicle Class costs per year on average, by cost component,
     with a chart."""

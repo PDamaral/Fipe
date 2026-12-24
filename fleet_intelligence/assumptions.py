@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import tomllib
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -70,6 +72,12 @@ class Assumptions:
     fuel_prices: dict[str, float]
     classes: dict[str, VehicleClassAssumptions]
     implements: dict[str, ImplementAssumptions] = field(default_factory=dict)
+
+    def fingerprint(self) -> str:
+        """A short hash of every assumption: two Pipeline Runs with the same fingerprint used
+        the same catalog."""
+        canonical = json.dumps(asdict(self), sort_keys=True, default=list)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
 
     @classmethod
     def load(cls, path: Path = CATALOG) -> Assumptions:
