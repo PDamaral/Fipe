@@ -144,3 +144,14 @@ models:
         tests: [unique, not_null]
       - name: vehicle_years
         tests: [not_null]
+
+  - name: mart_vehicle_mileage
+    description: Each Vehicle's latest odometer and the kilometers of its last 12 months with data.
+    columns:
+      - name: plate
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('mart_vehicles')
+              field: plate

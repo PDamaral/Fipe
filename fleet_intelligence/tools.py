@@ -67,6 +67,11 @@ def explain_vehicle_cost(con, plate: str) -> dict:
         [plate, age],
     ).fetchone()
 
+    mileage = con.execute(
+        "select odometer_km, read_on, km_last_12_months from mart_vehicle_mileage "
+        "where plate = ?",
+        [plate],
+    ).fetchone()
     implements = con.execute(
         """
         select implement_id, implement_label, age, book_value, maintenance_this_year
@@ -104,6 +109,7 @@ def explain_vehicle_cost(con, plate: str) -> dict:
             "years": int(life_years),
             "equivalent_annual_cost": float(life_eac),
         },
+        "mileage": _mileage(mileage),
         "implements": [
             {
                 "implement_id": implement_id,
@@ -157,6 +163,17 @@ def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) ->
             {"plate": plate, "vehicle_class": label, "reason": reason}
             for plate, label, reason in marts.not_evaluable_vehicles(con, year, vehicle_class)
         ],
+    }
+
+
+def _mileage(row) -> dict | None:
+    if row is None:
+        return None
+    odometer_km, read_on, km_last_12_months = row
+    return {
+        "odometer_km": None if odometer_km is None else float(odometer_km),
+        "read_on": None if read_on is None else str(read_on),
+        "km_last_12_months": None if km_last_12_months is None else float(km_last_12_months),
     }
 
 

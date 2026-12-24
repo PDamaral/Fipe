@@ -28,6 +28,7 @@ HISTORY_COLUMNS = {
     "corrective_cost": "float64",
     "tire_cost": "float64",
     "downtime_days": "float64",
+    "odometer_km": "float64",
 }
 IMPLEMENT_COLUMNS = {
     "implement_id": "string",

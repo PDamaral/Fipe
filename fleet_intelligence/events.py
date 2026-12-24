@@ -240,16 +240,20 @@ def _is_corrected(con, event_id: str) -> bool:
 
 
 def _check_odometer(con, event: dict, date: dt.date) -> list[str]:
-    """The odometer never goes backwards among the Vehicle's events still in effect (the one
-    being corrected no longer counts)."""
+    """The odometer never goes backwards: against the Vehicle's history and its events still
+    in effect (the one being corrected no longer counts)."""
     replaced = event.get("corrects_event_id")
     readings = con.execute(
         f"""
         select date, odometer_km from operational_events as e
         where plate = ? and odometer_km is not null and {IN_EFFECT}
           and event_id is distinct from ?
+        union all
+        select last_day(cast(month || '-01' as date)), odometer_km
+        from vehicle_monthly_history
+        where plate = ? and odometer_km is not null
         """,
-        [event["plate"], replaced],
+        [event["plate"], replaced, event["plate"]],
     ).fetchall()
     km = event["odometer_km"]
     earlier = [r for d, r in readings if d <= date and r > km]
