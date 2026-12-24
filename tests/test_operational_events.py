@@ -173,10 +173,9 @@ def test_only_a_previewed_event_is_recorded_and_only_once(events_warehouse):
     event = {"type": "odometer_reading", "plate": "RIO2A24", "date": "2026-12-10",
              "odometer_km": 30_000}
     with connect_for_writing(events_warehouse) as con:
-        assert record_operational_event(con, "made-up-id", today=TODAY) == {
-            "recorded": False,
-            "reason": "Unknown preview: preview the event first.",
-        }
+        unknown = record_operational_event(con, "made-up-id", today=TODAY)
+        assert unknown["recorded"] is False
+        assert unknown["reason"] == "Unknown preview: preview the event first."
         stale = preview_operational_event(con, event, today=TODAY)
         first = record_operational_event(con, stale["preview_id"], today=TODAY)
         again = record_operational_event(con, stale["preview_id"], today=TODAY)
