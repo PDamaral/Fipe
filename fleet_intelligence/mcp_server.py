@@ -46,8 +46,9 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         """Explain why a Vehicle costs what it does, in BRL: its cost of ownership for each
         year of life so far (Depreciation, fuel, Preventive and Corrective Maintenance, tires,
         Fixed Costs, Downtime Cost), its Equivalent Annual Cost so far, its Economic Life, how
-        each cost compares with its Vehicle Class (1.0 = as expected, 2.0 = twice), and its
-        Implements with their own book value and maintenance (kept apart from the Vehicle's).
+        each cost compares with its Vehicle Class (1.0 = as expected, 2.0 = twice), its
+        mileage (latest odometer and km in the last 12 months), and its Implements with their
+        own book value and maintenance (kept apart from the Vehicle's).
 
         Args:
             plate: the Vehicle's license plate, for example RIO2A24.

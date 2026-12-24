@@ -48,7 +48,7 @@ Every answer says which FIPE Snapshot and which Pipeline Run (build) it is based
 - `get_equivalent_annual_cost_curve(plate)`: the EAC for keeping a Vehicle 1, 2, 3... years, lowest at its Economic Life, **with a chart**.
 - `get_class_cost_breakdown()`: average cost per Vehicle-year of each Vehicle Class, by cost component, **with a chart**. (`get_renewal_plan` also returns a chart of capital per year.)
 - `compare_with_peers(plate)`: a Vehicle's latest complete year against the average of the other Vehicles of its Vehicle Class at the same age, per cost component.
-- `explain_vehicle_cost(plate)`: a Vehicle's full cost of ownership per year of life (Depreciation, fuel, Preventive and Corrective Maintenance, tires, Fixed Costs, Downtime Cost), its Equivalent Annual Cost, its Economic Life, how each cost compares with its Vehicle Class, and its Implements (costed apart).
+- `explain_vehicle_cost(plate)`: a Vehicle's full cost of ownership per year of life (Depreciation, fuel, Preventive and Corrective Maintenance, tires, Fixed Costs, Downtime Cost), its Equivalent Annual Cost, its Economic Life, how each cost compares with its Vehicle Class, its mileage (latest odometer, km in the last 12 months) and its Implements (costed apart).
 
 The Fleet has 100 Vehicles across seven Vehicle Classes (Motorcycle to Heavy Truck) with five years of monthly operating history. Operating costs follow each class's cost curve, scaled by the Vehicle's own history (ADR 0008), so a Vehicle that wears faster than its class reaches its Economic Life sooner.
 
