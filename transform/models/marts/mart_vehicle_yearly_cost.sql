@@ -10,6 +10,7 @@ select
     round(corrective_maintenance, 2) as corrective_maintenance,
     round(tires, 2) as tires,
     round(fixed_costs, 2) as fixed_costs,
+    round(downtime_days, 2) as downtime_days,
     round(downtime_cost, 2) as downtime_cost,
     round(depreciation + operating_and_fixed_costs, 2) as total_cost
 from {{ ref('int_vehicle_yearly_cost') }}

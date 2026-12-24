@@ -51,7 +51,7 @@ def explain_vehicle_cost(con, plate: str) -> dict:
 
     yearly = con.execute(
         f"""
-        select year_of_life, {", ".join(COST_COMPONENTS)}, total_cost
+        select year_of_life, {", ".join(COST_COMPONENTS)}, downtime_days, total_cost
         from mart_vehicle_yearly_cost
         where plate = ? and not is_projected
         order by year_of_life
@@ -99,7 +99,8 @@ def explain_vehicle_cost(con, plate: str) -> dict:
         "yearly_costs": [
             {
                 "year_of_life": int(row[0]),
-                **{name: float(value) for name, value in zip(COST_COMPONENTS, row[1:-1])},
+                **{name: float(value) for name, value in zip(COST_COMPONENTS, row[1:-2])},
+                "downtime_days": float(row[-2]),
                 "total": float(row[-1]),
             }
             for row in yearly
@@ -145,6 +146,11 @@ def list_renewal_candidates(con, year: int, vehicle_class: str | None = None) ->
             {
                 "plate": c.plate,
                 "vehicle_class": c.vehicle_class,
+                "age": c.age,
+                "economic_life": {
+                    "years": c.economic_life_years,
+                    "equivalent_annual_cost": c.economic_life_equivalent_annual_cost,
+                },
                 "year_of_life": c.year_of_life,
                 "keep_one_more_year_cost": c.keep_one_more_year_cost,
                 "challenger": {

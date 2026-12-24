@@ -19,6 +19,9 @@ class RenewalCandidate:
     savings_from_renewing: float
     defender_resale_value: float
     renewal_capital: float
+    age: int
+    economic_life_years: int
+    economic_life_equivalent_annual_cost: float
 
 
 @dataclass(frozen=True)
@@ -77,7 +80,8 @@ def renewal_candidates(
         select v.plate, v.vehicle_class_label, k.year_of_life, k.keep_one_more_year_cost,
                k.challenger_fipe_model, r.challenger_price, k.challenger_equivalent_annual_cost,
                k.challenger_economic_life_years, k.savings_from_renewing,
-               r.defender_resale_value, r.capital
+               r.defender_resale_value, r.capital, v.age, v.economic_life_years,
+               v.economic_life_equivalent_annual_cost
         from mart_vehicle_keep_cost as k
         inner join mart_vehicles as v on k.plate = v.plate
         inner join mart_renewal_capital as r
@@ -100,9 +104,12 @@ def renewal_candidates(
             savings_from_renewing=float(savings),
             defender_resale_value=float(resale),
             renewal_capital=float(capital),
+            age=int(age),
+            economic_life_years=int(life),
+            economic_life_equivalent_annual_cost=float(life_eac),
         )
         for (plate, label, year_of_life, keep, model, price, challenger_eac, challenger_life,
-             savings, resale, capital) in rows
+             savings, resale, capital, age, life, life_eac) in rows
     ]
 
 

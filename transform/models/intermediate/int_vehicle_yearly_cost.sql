@@ -32,6 +32,7 @@ costs as (
         curve.tires * f.tires_factor * y.usage as tires,
         {{ fixed_costs('y.ipva_rate', 'y.insurance_rate', 'y.licensing_cost',
                        'fipe.value_at_start') }} as fixed_costs,
+        curve.downtime_days * f.downtime_factor as downtime_days,
         curve.downtime_cost * f.downtime_factor as downtime_cost
     from years as y
     inner join {{ ref('int_class_cost_curve') }} as curve
