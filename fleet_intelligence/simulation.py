@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 from fleet_intelligence import tools
+from fleet_intelligence.marts import provenance
 from fleet_intelligence.warehouse import connect, run_dbt
 
 MILEAGE_NOTE = (
@@ -33,6 +34,7 @@ def simulate_scenario(
     with connect(warehouse_path) as con:
         overrides = _validated_overrides(con, discount_rate, fuel_prices, km_per_month)
         baseline = _economic_lives(con)
+        started_from = provenance(con)
 
     with tempfile.TemporaryDirectory(prefix="fleet-scenario-") as scratch:
         scenario = Path(scratch) / "scenario.duckdb"
@@ -58,7 +60,8 @@ def simulate_scenario(
         "simulation": True,
         "overrides": overrides,
         "year": year,
-        "fipe_snapshot_date": candidates["fipe_snapshot_date"],
+        # The official Pipeline Run the Scenario started from.
+        **started_from,
         "currency": "BRL",
         "renewal_candidates": candidates["candidates"],
         "economic_life_changes": changes,

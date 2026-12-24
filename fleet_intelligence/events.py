@@ -13,6 +13,8 @@ import json
 import uuid
 from zoneinfo import ZoneInfo
 
+from fleet_intelligence.marts import with_provenance
+
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 EVENT_TYPES = ("maintenance", "refuelling", "odometer_reading")
 MAINTENANCE_KINDS = ("preventive", "corrective")
@@ -65,6 +67,7 @@ def ensure_tables(con) -> None:
     )
 
 
+@with_provenance
 def preview_operational_event(con, event: dict, today: dt.date | None = None) -> dict:
     """Normalize and validate an Operational Event without recording it. A valid event gets
     a preview id, which `record_operational_event` needs."""
@@ -89,6 +92,7 @@ def preview_operational_event(con, event: dict, today: dt.date | None = None) ->
     }
 
 
+@with_provenance
 def record_operational_event(con, preview_id: str, today: dt.date | None = None) -> dict:
     """Append a previewed Operational Event, after validating it again."""
     ensure_tables(con)
@@ -127,6 +131,7 @@ def record_operational_event(con, preview_id: str, today: dt.date | None = None)
     return {"recorded": True, "event_id": event_id, "event": event, "message": f"Recorded. {NEXT_RUN}"}
 
 
+@with_provenance
 def list_operational_events(con, plate: str) -> dict:
     """Every Operational Event recorded for a Vehicle, oldest first, including those a later
     correction replaced (marked as such). Read-only: building the warehouse creates the

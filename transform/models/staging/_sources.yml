@@ -18,3 +18,5 @@ sources:
         description: Recorded by the Fleet Manager through the agent; append-only (ADR 0005).
       - name: vehicle_overrides
         description: Per-Vehicle assumption overrides. Empty in the official warehouse; filled only in a what-if scenario's copy.
+      - name: pipeline_runs
+        description: One row per build (Pipeline Run), appended by the build before and after dbt runs.

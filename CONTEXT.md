@@ -56,6 +56,10 @@ _Avoid_: valor, market value (when FIPE specifically is meant)
 All FIPE Prices captured in one crawl of the full table, kept with its date and never overwritten.
 _Avoid_: extract, load, dump
 
+**Pipeline Run**:
+One build of the warehouse: which FIPE Snapshot, which Fleet (synthetic with its seed, or provided), and which assumptions catalog (by its fingerprint) the metrics came from. Kept forever; every answer names the latest one that succeeded.
+_Avoid_: job, refresh, load
+
 ### Renewal decision
 
 **Economic Life**:
