@@ -40,3 +40,25 @@ def renewal_warehouse_template_copy(renewal_warehouse, tmp_path_factory):
     copy = tmp_path_factory.mktemp("renewal-copy") / "renewal.duckdb"
     shutil.copyfile(renewal_warehouse, copy)
     return copy
+
+
+@pytest.fixture(scope="session")
+def catalog_warehouse(tmp_path_factory):
+    """The real assumptions catalog, one FIPE Model per Vehicle Class, seed 42. Read-only."""
+    pytest.importorskip("duckdb")
+    pytest.importorskip("dbt")
+    import duckdb
+
+    from fipe_pipeline.snapshots import write_snapshot
+    from fleet_intelligence.assumptions import Assumptions
+    from fleet_intelligence.warehouse import build
+    from tests.test_tools import SNAPSHOT_DATE, catalog_snapshot
+
+    catalog = Assumptions.load()
+    path = tmp_path_factory.mktemp("catalog") / "catalog.duckdb"
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, catalog_snapshot(catalog))
+    con.close()
+    plates = build(path, catalog, seed=42)
+    path.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+    return path, plates

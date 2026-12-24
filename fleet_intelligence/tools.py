@@ -345,3 +345,32 @@ def get_class_cost_breakdown(con) -> dict:
             [(c["vehicle_class"], c["components"]) for c in classes], COMPONENT_LABELS
         ),
     }
+
+
+TUNING_NOTE = (
+    "Every assumption is a starting point, not a measurement of a real fleet: tune it to "
+    "the business (routes, contracts, maintenance policy, region)."
+)
+
+
+@with_provenance
+def get_assumptions(con, scope: str | None = None) -> dict:
+    """The assumptions behind the metrics, each with its value and source. `scope` narrows
+    them to a Vehicle Class or Implement ("Heavy Truck", "Refrigerated Box"), "Fleet" or
+    "Fuel prices"."""
+    rows = con.execute(
+        "select scope, name, value, source from mart_assumptions order by entry"
+    ).fetchall()
+    scopes = sorted({row[0] for row in rows})
+    if scope is not None:
+        wanted = scope.strip().lower()
+        rows = [row for row in rows if row[0].lower() == wanted]
+        if not rows:
+            raise LookupError(f"No assumptions for {scope!r}. Known: {', '.join(scopes)}.")
+    return {
+        "note": TUNING_NOTE,
+        "assumptions": [
+            {"scope": s, "name": name, "value": value, "source": source}
+            for s, name, value, source in rows
+        ],
+    }

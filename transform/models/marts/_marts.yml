@@ -155,3 +155,11 @@ models:
           - relationships:
               to: ref('mart_vehicles')
               field: plate
+
+  - name: mart_assumptions
+    description: Every assumption behind the metrics, with its value and source.
+    columns:
+      - name: entry
+        tests: [unique, not_null]
+      - name: source
+        tests: [not_null]

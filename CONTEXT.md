@@ -132,6 +132,10 @@ _Avoid_: class average, fleet average, benchmark (alone)
 Days a Vehicle can't work because it is in maintenance.
 _Avoid_: idle time, parada
 
+**Assumptions Catalog**:
+Every number the synthetic Fleet and the cost model start from (mileage, consumption, maintenance curves, tax and insurance rates, fuel prices, Discount Rate), each with its source: a public reference, or marked as the author's illustrative estimate. A starting point to tune to the business, never a measurement of it.
+_Avoid_: config, parameters, settings
+
 **Class Cost Curve**:
 The operating cost a Vehicle Class is expected to have at each year of life, set by the assumptions catalog.
 _Avoid_: benchmark, baseline, standard cost

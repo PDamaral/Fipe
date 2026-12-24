@@ -150,6 +150,20 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
             warehouse_path, year, discount_rate, fuel_prices, km_per_month
         )
 
+    @server.tool(annotations=READ_ONLY)
+    def get_assumptions(scope: str | None = None) -> dict:
+        """The assumptions behind every figure (mileage, consumption, maintenance curves,
+        tax and insurance rates, fuel prices, Discount Rate...), each with its value and its
+        source: a public reference, or "Illustrative: author's estimate". Use it when the
+        Fleet Manager asks where a number comes from; they are starting points to tune.
+
+        Args:
+            scope: optional, a Vehicle Class or Implement ("Heavy Truck", "Refrigerated
+                Box"), "Fleet" or "Fuel prices".
+        """
+        with connect(warehouse_path) as con:
+            return tools.get_assumptions(con, scope)
+
     @server.tool(annotations=APPEND_ONLY)
     def preview_operational_event(event: dict) -> dict:
         """Check an Operational Event the Fleet Manager wants to record, without recording it.
