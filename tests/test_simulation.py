@@ -6,7 +6,6 @@ import pytest
 from fleet_intelligence.simulation import simulate_scenario
 from fleet_intelligence.tools import explain_vehicle_cost, list_renewal_candidates
 from fleet_intelligence.warehouse import connect
-from tests.test_tools import renewal_warehouse  # noqa: F401  (module-scoped fixture)
 
 pytest.importorskip("duckdb")
 pytest.importorskip("dbt")
@@ -16,7 +15,7 @@ def plates_and_savings(candidates):
     return [(c["plate"], round(c["savings_from_renewing"], 2)) for c in candidates]
 
 
-def test_a_higher_discount_rate_moves_the_challenger_and_the_savings(renewal_warehouse):  # noqa: F811
+def test_a_higher_discount_rate_moves_the_challenger_and_the_savings(renewal_warehouse):
     # Worked by hand at 15%: the Challenger's lowest EAC rises to 43,483.71 (still at 6
     # years); keeping D through 2027 costs 70,970.80 (saves 27,487.09 by renewing) and B
     # 45,873.00 (saves 2,389.29). A and C stay cheaper to keep.
@@ -33,7 +32,7 @@ def test_a_higher_discount_rate_moves_the_challenger_and_the_savings(renewal_war
     assert worst["keep_one_more_year_cost"] == 70_970.80
 
 
-def test_a_dearer_fuel_raises_every_vehicles_costs(renewal_warehouse):  # noqa: F811
+def test_a_dearer_fuel_raises_every_vehicles_costs(renewal_warehouse):
     # Gasoline at 8.00 instead of 6.00: Challenger 42,050.17; D saves 30,118.82, B 2,718.83.
     # A Vehicle's fuel Cost Factor compares liters, so its history doesn't cancel the price.
     answer = simulate_scenario(renewal_warehouse, 2027, fuel_prices={"gasoline": 8.00})
@@ -45,7 +44,7 @@ def test_a_dearer_fuel_raises_every_vehicles_costs(renewal_warehouse):  # noqa: 
     ]
 
 
-def test_running_a_vehicle_harder_brings_its_economic_life_forward(renewal_warehouse):  # noqa: F811
+def test_running_a_vehicle_harder_brings_its_economic_life_forward(renewal_warehouse):
     # A at 2,000 km a month (twice its class): fuel, maintenance and tires double. Its
     # Economic Life falls from 6 to 4 years (EAC 52,377.40) and keeping it through 2027 costs
     # 50,199.60, so it becomes a Renewal Candidate (saves 10,833.65). Its Challenger is
@@ -63,7 +62,7 @@ def test_running_a_vehicle_harder_brings_its_economic_life_forward(renewal_wareh
     assert "Challenger" in answer["note"]
 
 
-def test_a_simulation_never_changes_the_official_metrics(renewal_warehouse):  # noqa: F811
+def test_a_simulation_never_changes_the_official_metrics(renewal_warehouse):
     with connect(renewal_warehouse) as con:
         before = list_renewal_candidates(con, 2027)
     simulate_scenario(
@@ -87,6 +86,6 @@ def test_a_simulation_never_changes_the_official_metrics(renewal_warehouse):  # 
         ({}, "at least one"),
     ],
 )
-def test_invalid_scenarios_are_refused(renewal_warehouse, overrides, reason):  # noqa: F811
+def test_invalid_scenarios_are_refused(renewal_warehouse, overrides, reason):
     with pytest.raises(ValueError, match=reason):
         simulate_scenario(renewal_warehouse, 2027, **overrides)

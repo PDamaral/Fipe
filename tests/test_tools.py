@@ -410,12 +410,6 @@ def build_renewal_warehouse(path):
     return path
 
 
-@pytest.fixture(scope="module")
-def renewal_warehouse(tmp_path_factory):
-    """Built once per module: every test using it only reads. Tests that write or rebuild
-    build their own with build_renewal_warehouse."""
-    return build_renewal_warehouse(tmp_path_factory.mktemp("renewal") / "renewal.duckdb")
-
 
 def test_renewal_candidates_are_defenders_that_cost_more_than_their_challenger(
     renewal_warehouse,

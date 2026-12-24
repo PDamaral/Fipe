@@ -14,7 +14,7 @@ from fleet_intelligence.tools import (
     list_renewal_candidates,
 )
 from fleet_intelligence.warehouse import connect
-from tests.test_tools import SNAPSHOT_DATE, renewal_warehouse  # noqa: F401
+from tests.test_tools import SNAPSHOT_DATE
 
 pytest.importorskip("duckdb")
 pytest.importorskip("dbt")
@@ -28,7 +28,7 @@ def assert_png_chart(chart):
     assert image.size == (1600, 900)  # 800 x 450 at 2x, crisp on any screen
 
 
-def test_the_equivalent_annual_cost_curve_comes_with_its_chart(renewal_warehouse):  # noqa: F811
+def test_the_equivalent_annual_cost_curve_comes_with_its_chart(renewal_warehouse):
     # Worked by hand: A's EAC for keeping it 1..13 years (FIPE prices it up to age 13),
     # lowest at 6 years: its Economic Life.
     with connect(renewal_warehouse) as con:
@@ -45,7 +45,7 @@ def test_the_equivalent_annual_cost_curve_comes_with_its_chart(renewal_warehouse
     assert_png_chart(answer["chart"])
 
 
-def test_the_renewal_plan_comes_with_its_capital_chart(renewal_warehouse):  # noqa: F811
+def test_the_renewal_plan_comes_with_its_capital_chart(renewal_warehouse):
     with connect(renewal_warehouse) as con:
         plan = get_renewal_plan(con, 2027, 2028, capital_cap_per_year=130_000)
 
@@ -53,7 +53,7 @@ def test_the_renewal_plan_comes_with_its_capital_chart(renewal_warehouse):  # no
     assert_png_chart(plan["chart"])
 
 
-def test_cost_components_by_vehicle_class_come_with_their_chart(renewal_warehouse):  # noqa: F811
+def test_cost_components_by_vehicle_class_come_with_their_chart(renewal_warehouse):
     # Worked by hand: 19 completed Vehicle-years among the evaluable Light Utilities
     # (A 2, B 1, C 8, D 8). Corrective Maintenance per Vehicle-year averages 3,681.46.
     with connect(renewal_warehouse) as con:
@@ -67,7 +67,7 @@ def test_cost_components_by_vehicle_class_come_with_their_chart(renewal_warehous
     assert_png_chart(answer["chart"])
 
 
-def test_other_answers_stay_structured_data_only(renewal_warehouse):  # noqa: F811
+def test_other_answers_stay_structured_data_only(renewal_warehouse):
     with connect(renewal_warehouse) as con:
         answers = [
             explain_vehicle_cost(con, "RIO2A24"),
