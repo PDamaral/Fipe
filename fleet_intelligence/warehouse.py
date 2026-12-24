@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from fipe_pipeline.snapshots import latest_snapshot
-from fleet_intelligence.assumptions import Assumptions
+from fleet_intelligence.assumptions import Assumptions, catalog_entries
 from fleet_intelligence.events import ensure_tables
 from fleet_intelligence.fleet import generate_fleet, generate_history, generate_implements
 
@@ -96,6 +96,14 @@ def build(
             ),
         )
         _replace_table(con, "class_assumptions", _class_table(assumptions))
+        _replace_table(
+            con,
+            "assumption_sources",
+            pd.DataFrame(
+                catalog_entries(assumptions),
+                columns=["entry", "scope", "name", "value", "source"],
+            ).astype("string"),
+        )
         _replace_table(
             con,
             "implement_assumptions",

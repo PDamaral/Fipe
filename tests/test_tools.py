@@ -305,14 +305,9 @@ def catalog_snapshot(assumptions):
     return frames
 
 
-def test_the_catalog_fleet_covers_every_vehicle_class_with_history(tmp_path):
+def test_the_catalog_fleet_covers_every_vehicle_class_with_history(catalog_warehouse):
     catalog = Assumptions.load()
-    path = tmp_path / "catalog.duckdb"
-    con = duckdb.connect(str(path))
-    write_snapshot(con, SNAPSHOT_DATE, catalog_snapshot(catalog))
-    con.close()
-
-    plates = build(path, catalog, seed=42)
+    path, plates = catalog_warehouse
 
     assert len(plates) == 100
     with connect(path) as con:

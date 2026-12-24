@@ -97,3 +97,12 @@ def test_charts_reach_the_client_as_images_and_data_as_text(renewal_warehouse):
     assert curve.content[1].mime_type == "image/png"
     assert "chart" not in json.loads(curve.content[0].text)
     assert [c.type for c in explained.content] == ["text"]
+
+
+def test_the_assumptions_are_exposed_as_read_only(tmp_path):
+    server = create_server(tmp_path / "fleet.duckdb")
+
+    tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
+
+    assert tools["get_assumptions"].annotations.read_only_hint is True
+    assert "source" in tools["get_assumptions"].description

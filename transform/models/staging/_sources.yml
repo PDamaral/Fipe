@@ -20,3 +20,5 @@ sources:
         description: Per-Vehicle assumption overrides. Empty in the official warehouse; filled only in a what-if scenario's copy.
       - name: pipeline_runs
         description: One row per build (Pipeline Run), appended by the build before and after dbt runs.
+      - name: assumption_sources
+        description: Every numeric assumption of the catalog the build used, with its source.
