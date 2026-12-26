@@ -136,14 +136,14 @@ def test_the_agent_loop_runs_the_real_tool_and_grades_the_answer(eval_server):
     tool_result = llm.sent[1]["messages"][-1]["content"][0]
     assert tool_result["type"] == "tool_result"
     assert tool_result["is_error"] is False
-    assert "29079.84" in tool_result["content"]  # the LLM saw the real tool's answer
+    assert mentions_figure(tool_result["content"], 29_079.84)  # it saw the real tool's answer
     assert llm.sent[0]["system"] == INSTRUCTIONS
     assert {t["name"] for t in llm.sent[0]["tools"]} >= {"list_renewal_candidates"}
 
 
 def test_an_answer_without_the_tool_fails(eval_server):
     (case,) = [c for c in CASES if c.id == "candidates-2027"]
-    llm = scripted_llm(text("Probably OLD3C18, saving around R$ 29.079,84; and LEM0N25."))
+    llm = scripted_llm(text("Probably OLD3C18 (R$ 29.079,84) and LEM0N25 (R$ 2.757,05)."))
 
     result = run_case(case, eval_server, llm, INSTRUCTIONS)
 

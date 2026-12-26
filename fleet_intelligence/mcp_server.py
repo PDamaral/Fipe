@@ -6,9 +6,11 @@ from FLEET_WAREHOUSE_PATH; every tool opens its own read-only connection.
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 from mcp.server.mcpserver import Image, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from fleet_intelligence import events, plan, simulation, tools
@@ -40,10 +42,33 @@ def _with_chart(answer: dict) -> list:
     return [answer, Image(data=chart["data"], format="png")]
 
 
+def _explaining(server: MCPServer):
+    """`server.tool`, but a refusal (an unknown plate, a year before the FIPE Snapshot, an
+    invalid scenario) reaches the client with its reason. The SDK keeps only a ToolError's
+    message; any other exception becomes a bare "Error executing tool", and the agent could
+    not tell the Fleet Manager what was wrong."""
+
+    def tool(**options):
+        def register(fn):
+            @functools.wraps(fn)
+            def explained(*args, **kwargs):
+                try:
+                    return fn(*args, **kwargs)
+                except (LookupError, ValueError) as error:
+                    raise ToolError(str(error)) from error
+
+            return server.tool(**options)(explained)
+
+        return register
+
+    return tool
+
+
 def create_server(warehouse_path: str | Path) -> MCPServer:
     server = MCPServer("Fleet Intelligence", instructions=INSTRUCTIONS)
+    tool = _explaining(server)
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def explain_vehicle_cost(plate: str) -> dict:
         """Explain why a Vehicle costs what it does, in BRL: its cost of ownership for each
         year of life so far (Depreciation, fuel, Preventive and Corrective Maintenance, tires,
@@ -58,7 +83,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return tools.explain_vehicle_cost(con, plate)
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def list_renewal_candidates(year: int, vehicle_class: str | None = None) -> dict:
         """List the Renewal Candidates for a year: Vehicles (Defenders) whose cost of keeping
         them one more year exceeds the Equivalent Annual Cost of their Challenger (a 0 km
@@ -75,7 +100,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return tools.list_renewal_candidates(con, year, vehicle_class)
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def get_renewal_plan(
         first_year: int, last_year: int, capital_cap_per_year: float | None = None
     ) -> list:
@@ -98,7 +123,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
                 plan.get_renewal_plan(con, first_year, last_year, capital_cap_per_year)
             )
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def get_equivalent_annual_cost_curve(plate: str) -> list:
         """The curve behind a Vehicle's Economic Life: its Equivalent Annual Cost (BRL a
         year) for keeping it 1, 2, 3... years, lowest at its Economic Life, with a chart
@@ -110,7 +135,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return _with_chart(tools.get_equivalent_annual_cost_curve(con, plate))
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def get_class_cost_breakdown() -> list:
         """What a Vehicle of each Vehicle Class costs per year on average (BRL per
         Vehicle-year), split into Depreciation, fuel, Preventive and Corrective Maintenance,
@@ -118,7 +143,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return _with_chart(tools.get_class_cost_breakdown(con))
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def compare_with_peers(plate: str) -> dict:
         """Compare a Vehicle with its peers: the other Vehicles of its Vehicle Class in the
         same year of life (its latest completed one), per cost component, in BRL. A ratio of
@@ -131,7 +156,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return tools.compare_with_peers(con, plate)
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def simulate_scenario(
         year: int,
         discount_rate: float | None = None,
@@ -153,7 +178,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
             warehouse_path, year, discount_rate, fuel_prices, km_per_month
         )
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def get_assumptions(scope: str | None = None) -> dict:
         """The assumptions behind every figure (mileage, consumption, maintenance curves,
         tax and insurance rates, fuel prices, Discount Rate...), each with its value and its
@@ -167,7 +192,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect(warehouse_path) as con:
             return tools.get_assumptions(con, scope)
 
-    @server.tool(annotations=APPEND_ONLY)
+    @tool(annotations=APPEND_ONLY)
     def preview_operational_event(event: dict) -> dict:
         """Check an Operational Event the Fleet Manager wants to record, without recording it.
         Returns the normalized event and either a preview_id or the problems to fix. Show the
@@ -185,7 +210,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect_for_writing(warehouse_path) as con:
             return events.preview_operational_event(con, event)
 
-    @server.tool(annotations=APPEND_ONLY)
+    @tool(annotations=APPEND_ONLY)
     def record_operational_event(preview_id: str) -> dict:
         """Record a previewed Operational Event. Only call this after the Fleet Manager has
         seen the preview and confirmed it. The event is validated again, appended, and
@@ -197,7 +222,7 @@ def create_server(warehouse_path: str | Path) -> MCPServer:
         with connect_for_writing(warehouse_path) as con:
             return events.record_operational_event(con, preview_id)
 
-    @server.tool(annotations=READ_ONLY)
+    @tool(annotations=READ_ONLY)
     def list_operational_events(plate: str) -> dict:
         """Every Operational Event recorded for a Vehicle, oldest first, with those a later
         correction replaced marked as corrected.
