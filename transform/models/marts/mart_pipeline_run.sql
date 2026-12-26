@@ -7,6 +7,7 @@ select
     finished_at,
     fleet,
     seed,
+    fleet_generated,
     assumptions_hash,
     fipe_snapshot_date
 from {{ source('raw', 'pipeline_runs') }}
