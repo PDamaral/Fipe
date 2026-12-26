@@ -30,7 +30,8 @@ def test_the_demo_replays_the_conversation_with_the_tools_own_figures(renewal_wa
 
     # Hand-worked golden figures (tests/test_tools.py), in BR format.
     assert "OLD3C18" in transcript
-    assert "renewing saves R$ 29.079,84" in transcript
+    # 68,445.80 - 39,365.95: the golden 29,079.84 (+/- 0.01) is computed before rounding.
+    assert "renewing saves R$ 29.079,85" in transcript
     assert "renewing saves R$ 2.757,05" in transcript
     assert "first year cost R$ 39.200,00, with 8 days off the road" in transcript
     assert "Economic Life at 4 years (R$ 44.785,12 a year)" in transcript

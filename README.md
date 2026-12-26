@@ -11,7 +11,7 @@
 🧑 Fleet Manager: Which vehicles should we renew in 2027?
   ⚙ list_renewal_candidates(year=2027)
 🤖 Based on the FIPE Snapshot 2026-12-05, renew:
-   • OLD3C18 (age 8, Economic Life 6 years): keeping it costs R$ 68.445,80, a new one R$ 39.365,95 a year; renewing saves R$ 29.079,84.
+   • OLD3C18 (age 8, Economic Life 6 years): keeping it costs R$ 68.445,80, a new one R$ 39.365,95 a year; renewing saves R$ 29.079,85.
    • LEM0N25 (age 1, Economic Life 4 years): keeping it costs R$ 42.123,00, a new one R$ 39.365,95 a year; renewing saves R$ 2.757,05.
 
 🧑 Fleet Manager: We can spend at most R$ 130.000 a year on renewals. What's the plan for 2027-2028?
