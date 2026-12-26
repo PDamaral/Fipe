@@ -13,7 +13,7 @@ FIPE API ──> extract (one task per vehicle type, in parallel) ──> stagin
 
 - `fipe_pipeline/client.py`: HTTP client with retries, backoff and a delay between calls (the public API rate-limits).
 - `fipe_pipeline/extract.py`: walks brands → models → years, normalizes the response (prices become numbers, snake_case columns, 0 km prices flagged with `is_zero_km`) and skips a model if the API fails for it instead of killing the run.
-- `fipe_pipeline/snapshots.py`: stores each crawl as a dated FIPE Snapshot. A completed snapshot is never overwritten, re-running the same date is a no-op, and a write that fails midway leaves nothing behind.
+- `fipe_pipeline/snapshots.py`: stores each crawl as a dated FIPE Snapshot. A completed snapshot is never overwritten, re-running the same date is a no-op, and a write that fails midway leaves nothing behind. A crawl limited to some types, brands or the catalog's models records its scope, and every answer based on it says it is partial.
 - `dags/fleet_intelligence_dag.py`: the Airflow DAG for the whole Pipeline Run, quarterly at night (02:00 on the 5th of January, April, July and October; `FLEET_PIPELINE_SCHEDULE` changes it). It runs the extracts in parallel, then one task each to write the snapshot (DuckDB allows one writer at a time), load the Fleet and run dbt. A failing data test fails the run. It calls the same functions as `make build` (`fleet_intelligence/pipeline.py`).
 - `legacy/Dashboard_FIPE.pbix`: the original Power BI report, kept for history.
 
