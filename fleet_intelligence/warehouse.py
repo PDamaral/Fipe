@@ -154,8 +154,8 @@ def _fleet_is_current(con, seed: int, fingerprint: str) -> bool:
     """Whether the warehouse holds the synthetic Fleet this seed and catalog generate."""
     if not _has_table(con, "fleet_generation"):
         return False
-    row = con.execute("select seed, assumptions_hash from fleet_generation").fetchone()
-    return row is not None and row[0] == seed and row[1] == fingerprint
+    rows = con.execute("select seed, assumptions_hash from fleet_generation").fetchall()
+    return rows == [(seed, fingerprint)]
 
 
 def _record_fleet_generation(con, seed: int | None, fingerprint: str) -> None:
@@ -170,9 +170,10 @@ def _record_fleet_generation(con, seed: int | None, fingerprint: str) -> None:
 
 
 def _has_table(con, name: str) -> bool:
-    return con.execute(
-        "select count(*) from information_schema.tables where table_name = ?", [name]
-    ).fetchone()[0] > 0
+    rows = con.execute(
+        "select 1 from information_schema.tables where table_name = ?", [name]
+    ).fetchall()
+    return bool(rows)
 
 
 def _load_fleet(con, fleet, history, implements) -> list[str]:
