@@ -85,7 +85,7 @@ Every answer names the FIPE Snapshot it is based on (and says so when that snaps
 
 ## Quality
 
-- **Golden values worked out by hand.** The tool tests assert figures computed independently from the formulas, never by re-running the code's own logic. Examples: an EAC of R$ 39.365,95 at an Economic Life of 6 years, and a renewal that saves R$ 29.079,84. Writing them by hand caught real modeling issues: Implements needed a resale value, and fuel Cost Factors had to compare liters so that price scenarios reach every Vehicle.
+- **Golden values worked out by hand.** The tool tests assert figures computed independently from the formulas, never by re-running the code's own logic. Examples: an EAC of R$ 39.365,95 at an Economic Life of 6 years, and R$ 152.500,00 of Renewal capital in 2027. Writing them by hand caught real modeling issues: Implements needed a resale value, and fuel Cost Factors had to compare liters so that price scenarios reach every Vehicle.
 - **dbt data tests** run in their own CI step and on every build. They check one row per key in every agent mart, sane Economic Lives, Renewal Plan totals that add up, and more. A failing test fails the Pipeline Run, and the agent keeps answering from the last good one.
 - **LLM evaluations** ([ADR 0006](docs/adr/0006-mcp-server-as-interface.md)) check the agent itself: 20 Fleet Manager questions ([`evals/questions.toml`](evals/questions.toml)), each with the tool it must call and the figures it must give. One of them requires an Operational Event to be previewed and never recorded without the Fleet Manager's yes.
   - **Schedule:** they run nightly and on demand, with an API key that exists only as a GitHub Actions secret. Without the key (on a fork, for example) they are skipped, not failed.
