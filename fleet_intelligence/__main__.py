@@ -12,6 +12,7 @@ import datetime as dt
 from pathlib import Path
 
 from fleet_intelligence.events import SAO_PAULO
+from fleet_intelligence.pipeline import VEHICLE_TYPES
 from fleet_intelligence.warehouse import DEFAULT_WAREHOUSE
 
 
@@ -23,42 +24,26 @@ def crawl(
     With `catalog_models`, only models matching the assumptions catalog's keywords for that
     vehicle type are crawled: minutes instead of hours, for a demo.
     """
-    import duckdb
+    from fleet_intelligence.assumptions import Assumptions
+    from fleet_intelligence.pipeline import catalog_keywords, extract_vehicle_type, store_snapshot
 
-    from fipe_pipeline.client import FipeClient
-    from fipe_pipeline.extract import extract_prices
-    from fipe_pipeline.snapshots import write_snapshot
-
-    keywords: dict[str, list[str]] = {}
-    if catalog_models:
-        from fleet_intelligence.assumptions import Assumptions
-
-        for c in Assumptions.load().classes.values():
-            keywords.setdefault(c.fipe_vehicle_type, []).extend(c.fipe_model_keywords)
-
-    client = FipeClient()
+    keywords = catalog_keywords(Assumptions.load()) if catalog_models else {}
     frames = []
     for vehicle_type, codes in brands.items():
         print(f"Crawling FIPE {vehicle_type} (brands: {codes or 'all'})...")
-        frames.append(
-            extract_prices(
-                client, vehicle_type, brand_codes=codes, model_keywords=keywords.get(vehicle_type)
-            )
-        )
-    warehouse.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(warehouse))
-    try:
-        rows = write_snapshot(con, date, frames)
-    finally:
-        con.close()
+        frames.append(extract_vehicle_type(vehicle_type, codes, keywords.get(vehicle_type)))
+    rows = store_snapshot(warehouse, date, frames)
     print(f"FIPE Snapshot {date}: {rows} prices stored in {warehouse}.")
 
 
 def build(warehouse: Path, seed: int) -> None:
     from fleet_intelligence.assumptions import Assumptions
-    from fleet_intelligence.warehouse import build as build_warehouse
+    from fleet_intelligence.warehouse import load_inputs, run_transform
 
-    plates = build_warehouse(warehouse, Assumptions.load(), seed=seed)
+    run = load_inputs(warehouse, Assumptions.load(), seed=seed)
+    print("Fleet generated." if run.fleet_generated else "Same seed and catalog: Fleet kept.")
+    run_transform(warehouse, run.run_id)
+    plates = run.plates
     print(f"Warehouse built: {len(plates)} Vehicles, for example {', '.join(plates[:3])}.")
 
 
@@ -80,7 +65,7 @@ def main(argv: list[str] | None = None) -> None:
     crawl_cmd.add_argument(
         "--brands",
         nargs="+",
-        default=["carros", "motos", "caminhoes"],
+        default=list(VEHICLE_TYPES),
         help="TYPE=CODE,CODE (FIPE brand codes) or TYPE alone for every brand of that type",
     )
     crawl_cmd.add_argument(
