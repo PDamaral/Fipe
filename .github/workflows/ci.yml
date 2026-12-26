@@ -18,4 +18,10 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: python -m py_compile dags/fleet_intelligence_dag.py
+      - name: dbt build (models and data tests) on a fixture warehouse
+        env:
+          FLEET_WAREHOUSE_PATH: ${{ runner.temp }}/ci.duckdb
+        run: |
+          python -m tests.fixture_warehouse "$FLEET_WAREHOUSE_PATH"
+          dbt build --project-dir transform --profiles-dir transform
       - run: pytest -q --durations=12
