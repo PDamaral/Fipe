@@ -26,7 +26,7 @@ def test_the_demo_replays_the_conversation_with_the_tools_own_figures(renewal_wa
     readme = README.read_text()
     excerpt = readme.split("```text\n", 1)[1].split("```", 1)[0]
     for line in filter(None, excerpt.splitlines()):
-        assert line in transcript, line
+        assert line in transcript, f"{line}\n--- demo output ---\n{transcript}"
 
     # Hand-worked golden figures (tests/test_tools.py), in BR format.
     assert "OLD3C18" in transcript
