@@ -8,7 +8,7 @@
 WAREHOUSE ?= data/fleet_intelligence.duckdb
 BRANDS ?= carros=21,23,59,48,39,26 motos=80,101 caminhoes=109,115,116,114
 
-.PHONY: install build crawl warehouse serve test
+.PHONY: install build crawl warehouse serve demo mcp-config test
 
 install:
 	pip install -r requirements-dev.txt
@@ -23,6 +23,16 @@ warehouse:
 
 serve:
 	python -m fleet_intelligence --warehouse $(WAREHOUSE) serve
+
+# A scripted Fleet Manager conversation against the real tools; no network, no API key.
+# PACE=2 waits 2 s between steps, for recording.
+PACE ?= 0
+demo:
+	python -m fleet_intelligence demo --pace $(PACE)
+
+# The MCP client configuration for this checkout, ready to paste (Claude Desktop, Cursor...).
+mcp-config:
+	@python -m fleet_intelligence --warehouse $(WAREHOUSE) mcp-config
 
 test:
 	ruff check .
