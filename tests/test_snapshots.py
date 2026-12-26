@@ -81,3 +81,12 @@ def test_a_failed_write_leaves_no_snapshot_and_can_be_rerun(con):
 
     assert write_snapshot(con, "2026-12-05", crawl()) == 8
     assert len(latest_snapshot(con).prices) == 8
+
+
+def test_a_snapshot_records_whether_it_is_the_full_table(con):
+    write_snapshot(con, "2026-09-05", crawl())
+    partial = "Partial FIPE crawl: carros brands 21, 23; motos not crawled; caminhoes not crawled"
+    write_snapshot(con, "2026-12-05", crawl(), scope=partial)
+
+    assert read_snapshot(con, "2026-09-05").scope is None  # the full table
+    assert latest_snapshot(con).scope == partial

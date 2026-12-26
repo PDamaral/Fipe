@@ -113,3 +113,28 @@ def test_a_scenario_says_which_pipeline_run_it_started_from(renewal_warehouse):
 
     assert answer["pipeline_run"] == official
     assert answer["simulation"] is True
+
+
+def test_answers_say_whether_their_fipe_snapshot_is_the_full_table(renewal_warehouse, tmp_path):
+    import duckdb
+
+    from fipe_pipeline.snapshots import write_snapshot
+    from tests.test_tools import SNAPSHOT_DATE, catalog_snapshot
+
+    with connect(renewal_warehouse) as con:
+        full = explain_vehicle_cost(con, "RIO2A24")
+
+    catalog = Assumptions.load()
+    path = tmp_path / "partial.duckdb"
+    scope = "Partial FIPE crawl: carros brands 21; motos not crawled; caminhoes not crawled"
+    con = duckdb.connect(str(path))
+    write_snapshot(con, SNAPSHOT_DATE, catalog_snapshot(catalog), scope=scope)
+    con.close()
+    plates = build(path, catalog, seed=42)
+    with connect(path) as con:
+        partial = explain_vehicle_cost(con, plates[0])
+
+    assert full["fipe_snapshot_full"] is True
+    assert full["fipe_snapshot_scope"] is None
+    assert partial["fipe_snapshot_full"] is False
+    assert partial["fipe_snapshot_scope"] == scope
