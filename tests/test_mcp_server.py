@@ -106,3 +106,15 @@ def test_the_assumptions_are_exposed_as_read_only(tmp_path):
 
     assert tools["get_assumptions"].annotations.read_only_hint is True
     assert "source" in tools["get_assumptions"].description
+
+
+def test_a_refusal_reaches_the_client_with_its_reason(renewal_warehouse):
+    """Found by the LLM evaluations: an unknown plate came back as a bare "Error executing
+    tool", so the agent couldn't say the plate doesn't exist. The server raises a ToolError,
+    which MCP sends to the client as an error result carrying this message."""
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    server = create_server(renewal_warehouse)
+
+    with pytest.raises(ToolError, match="XYZ9Z99"):
+        asyncio.run(server.call_tool("explain_vehicle_cost", {"plate": "XYZ9Z99"}))
