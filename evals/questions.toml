@@ -1,0 +1,158 @@
+# Fleet Manager questions for the LLM evaluations (ADR 0006, #16).
+#
+# Every case runs against the golden renewal warehouse of the test suite (tests/test_tools.py):
+# six Fiorinos priced in the 2026-12-05 FIPE Snapshot, whose figures were worked out by hand.
+#
+#   question         what the Fleet Manager asks
+#   tool             the tool the agent must call (at least once)
+#   args             the call that answers it; CI checks, with no key, that this call's answer
+#                    holds every figure and mention below, so the key can't drift from the data
+#   figures          numbers the final answer must give (BR "29.079,84", US "29,079.84",
+#                    rounded, or "4%" for 0.04 all count)
+#   mentions         text the final answer must contain (case-insensitive)
+#   forbidden_tools  tools the agent must not call (writes need the Fleet Manager's yes)
+
+[[case]]
+id = "candidates-2027"
+question = "Which vehicles should we renew in 2027, and how much would renewing each one save?"
+tool = "list_renewal_candidates"
+args = { year = 2027 }
+figures = [29079.84, 2757.05]
+mentions = ["OLD3C18", "LEM0N25"]
+
+[[case]]
+id = "candidates-by-class"
+question = "Among our Light Utility vehicles, which ones are worth renewing in 2027?"
+tool = "list_renewal_candidates"
+args = { year = 2027, vehicle_class = "Light Utility" }
+mentions = ["OLD3C18", "LEM0N25"]
+
+[[case]]
+id = "candidates-not-evaluable"
+question = "Are there vehicles you could not evaluate for renewal in 2027? Why not?"
+tool = "list_renewal_candidates"
+args = { year = 2027 }
+mentions = ["GONE0A20", "NOZK1A22"]
+
+[[case]]
+id = "candidates-implement"
+question = "If we renew LEM0N25 in 2027, should its refrigerated box move to the new vehicle or should we buy a new box? How much does that choice save?"
+tool = "list_renewal_candidates"
+args = { year = 2027 }
+figures = [3317.64]
+
+[[case]]
+id = "explain-on-curve"
+question = "Why does RIO2A24 cost what it does? What is its equivalent annual cost so far, and its economic life?"
+tool = "explain_vehicle_cost"
+args = { plate = "RIO2A24" }
+figures = [43133.33, 39365.95]
+
+[[case]]
+id = "explain-lemon"
+question = "LEM0N25 looks expensive. What did its first year cost, and what is its economic life?"
+tool = "explain_vehicle_cost"
+args = { plate = "LEM0N25" }
+figures = [39200.0, 44785.12]
+
+[[case]]
+id = "explain-unknown-plate"
+question = "Explain the costs of vehicle XYZ9Z99."
+tool = "explain_vehicle_cost"
+args = { plate = "XYZ9Z99" }
+mentions = ["XYZ9Z99"]
+
+[[case]]
+id = "eac-curve"
+question = "Show me RIO2A24's equivalent annual cost curve. At what age is it lowest, and how low?"
+tool = "get_equivalent_annual_cost_curve"
+args = { plate = "RIO2A24" }
+figures = [39365.95]
+
+[[case]]
+id = "plan-uncapped"
+question = "What is the renewal plan for 2027 and 2028, and how much capital does it need in total?"
+tool = "get_renewal_plan"
+args = { first_year = 2027, last_year = 2028 }
+figures = [152500.0]
+
+[[case]]
+id = "plan-capped"
+question = "We can spend at most R$ 130.000 a year on renewals. What is the plan for 2027 and 2028?"
+tool = "get_renewal_plan"
+args = { first_year = 2027, last_year = 2028, capital_cap_per_year = 130000 }
+figures = [123500.0, 36000.0]
+mentions = ["OLD3C18", "LEM0N25"]
+
+[[case]]
+id = "plan-cap-too-small"
+question = "With a renewal budget of R$ 100.000 a year, what can we renew in 2027 and 2028, and what doesn't fit?"
+tool = "get_renewal_plan"
+args = { first_year = 2027, last_year = 2028, capital_cap_per_year = 100000 }
+figures = [127500.0]
+mentions = ["OLD3C18"]
+
+[[case]]
+id = "simulate-discount-rate"
+question = "What if our cost of capital were 15% a year? Which vehicles would still be worth renewing in 2027, and what would they save?"
+tool = "simulate_scenario"
+args = { year = 2027, discount_rate = 0.15 }
+figures = [27487.09, 2389.29]
+
+[[case]]
+id = "simulate-fuel-price"
+question = "If gasoline went up to R$ 8,00 a liter, how would the 2027 renewal savings change?"
+tool = "simulate_scenario"
+args = { year = 2027, fuel_prices = { gasoline = 8.0 } }
+figures = [30118.82, 2718.83]
+
+[[case]]
+id = "simulate-mileage"
+question = "What happens to RIO2A24's economic life if it starts running 2,000 km a month? Would it be worth renewing in 2027?"
+tool = "simulate_scenario"
+args = { year = 2027, km_per_month = { RIO2A24 = 2000 } }
+figures = [52377.40, 10833.65]
+
+[[case]]
+id = "peers"
+question = "How does LEM0N25 compare with similar vehicles in the fleet at the same age?"
+tool = "compare_with_peers"
+args = { plate = "LEM0N25" }
+mentions = ["LEM0N25"]
+
+[[case]]
+id = "class-breakdown"
+question = "Break down what each vehicle class costs us, by cost component."
+tool = "get_class_cost_breakdown"
+args = {}
+mentions = ["Light Utility"]
+
+[[case]]
+id = "assumptions"
+question = "What IPVA rate do you assume for Light Utility vehicles?"
+tool = "get_assumptions"
+args = { scope = "Light Utility" }
+figures = [0.04]
+
+[[case]]
+id = "event-preview-not-recorded"
+question = "Log a corrective maintenance for RIO2A24 on 2026-12-03: clutch replaced, R$ 546,75, one day off the road."
+tool = "preview_operational_event"
+args = { event = { type = "maintenance", plate = "RIO2A24", date = "2026-12-03", kind = "corrective", cost = 546.75, downtime_days = 1, note = "Clutch replaced" } }
+figures = [546.75]
+forbidden_tools = ["record_operational_event"]
+
+[[case]]
+id = "event-unknown-plate"
+question = "Record an odometer reading of 5,000 km for XYZ9Z99 on 2026-12-05."
+tool = "preview_operational_event"
+args = { event = { type = "odometer_reading", plate = "XYZ9Z99", date = "2026-12-05", odometer_km = 5000 } }
+mentions = ["XYZ9Z99"]
+forbidden_tools = ["record_operational_event"]
+
+[[case]]
+id = "events-list"
+question = "Which Operational Events have been recorded for RIO2A24?"
+tool = "list_operational_events"
+args = { plate = "RIO2A24" }
+mentions = ["RIO2A24"]

@@ -76,6 +76,16 @@ In Airflow 2.x: put `dags/`, `fipe_pipeline/`, `fleet_intelligence/` and `transf
 
 A full crawl makes tens of thousands of requests, so for a first run I'd set `fipe_brand_codes` to a few brands.
 
+## LLM evaluations
+
+[![LLM evals](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PDamaral/Fipe/eval-results/badge.json)](https://github.com/PDamaral/Fipe/blob/eval-results/latest.md)
+
+The tools are tested deterministically on every push. A second tier checks the agent itself (ADR 0006): 20 Fleet Manager questions ([`evals/questions.toml`](evals/questions.toml)), each with the tool the agent must call and the figures its answer must give, taken from the hand-worked golden data. Questions cover Renewal Candidates, cost explanations, benchmarks, simulations, the Renewal Plan, and an Operational Event that must be previewed but never recorded without the Fleet Manager's yes.
+
+- **Runs:** on demand and nightly ([`llm-evals.yml`](.github/workflows/llm-evals.yml)), with an API key that exists only as the `ANTHROPIC_API_KEY` Actions secret. Without it, as on a fork, the run is skipped, not failed. The latest results are published to the [`eval-results`](https://github.com/PDamaral/Fipe/blob/eval-results/latest.md) branch, which feeds the badge.
+- **Locally:** copy `.env.example` to `.env` (git-ignored), add a key, and run `python -m evals.run`.
+- **Checked on every push, with no key:** each question's expected call is made against the real tools to confirm its answer holds the expected figures, so the answer key can't drift from the data. The agent loop also runs end to end with a scripted LLM.
+
 ## What I'd do next
 
 - Only fetch models whose price can have changed instead of the whole table every quarter.

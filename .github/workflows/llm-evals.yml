@@ -1,0 +1,71 @@
+name: LLM evals
+
+# Does the agent pick the right tool and give the right figures? (ADR 0006)
+# Needs the ANTHROPIC_API_KEY secret. Without it (a fork, or not set yet) the run is
+# skipped, not failed. Results are published to the eval-results branch for the README.
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Model (empty: the default in evals/agent.py)"
+        required: false
+  schedule:
+    - cron: "17 5 * * *"  # nightly, 02:17 São Paulo
+
+permissions:
+  contents: write  # to publish the results branch
+
+concurrency:
+  group: llm-evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      EVAL_MODEL: ${{ inputs.model }}
+    steps:
+      - name: Skip without a key
+        id: key
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::No ANTHROPIC_API_KEY secret: LLM evaluations skipped."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - if: steps.key.outputs.present == 'true'
+        run: pip install -r requirements-dev.txt
+      - name: Run the evaluations
+        id: run
+        if: steps.key.outputs.present == 'true'
+        run: python -m evals.run --out "$RUNNER_TEMP/eval-results"
+      - name: Publish the results
+        if: always() && steps.key.outputs.present == 'true' && github.repository == 'PDamaral/Fipe'
+        run: |
+          [ -f "$RUNNER_TEMP/eval-results/latest.json" ] || exit 0
+          cat "$RUNNER_TEMP/eval-results/latest.md" >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin eval-results || true
+          if git rev-parse --verify -q origin/eval-results; then
+            git worktree add "$RUNNER_TEMP/publish" origin/eval-results
+            git -C "$RUNNER_TEMP/publish" checkout -B eval-results
+          else
+            git worktree add --orphan -b eval-results "$RUNNER_TEMP/publish"
+          fi
+          cp "$RUNNER_TEMP"/eval-results/* "$RUNNER_TEMP/publish/"
+          cd "$RUNNER_TEMP/publish"
+          git add -A
+          git commit -m "LLM evals: $(python -c "import json;d=json.load(open('latest.json'));print(f\"{d['passed']}/{d['total']} with {d['model']}\")")" || exit 0
+          git push origin eval-results
