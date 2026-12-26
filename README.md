@@ -8,12 +8,13 @@ This started as my capstone for the Data Engineering postgrad at PUC Minas (2023
 
 ```
 FIPE API ──> extract (one task per vehicle type, in parallel) ──> staging CSV ──> store ──> FIPE Snapshot (DuckDB)
+         ──> load Fleet + assumptions (Fleet kept unless seed or catalog changed) ──> dbt build (models + data tests)
 ```
 
 - `fipe_pipeline/client.py`: HTTP client with retries, backoff and a delay between calls (the public API rate-limits).
 - `fipe_pipeline/extract.py`: walks brands → models → years, normalizes the response (prices become numbers, snake_case columns, 0 km prices flagged with `is_zero_km`) and skips a model if the API fails for it instead of killing the run.
 - `fipe_pipeline/snapshots.py`: stores each crawl as a dated FIPE Snapshot. A completed snapshot is never overwritten, re-running the same date is a no-op, and a write that fails midway leaves nothing behind.
-- `dags/fipe_dag.py`: Airflow DAG, runs at 03:00 on day 5 of each month; extracts in parallel, then a single task writes the snapshot (DuckDB allows one writer at a time).
+- `dags/fleet_intelligence_dag.py`: the Airflow DAG for the whole Pipeline Run, quarterly at night (02:00 on the 5th of January, April, July and October; `FLEET_PIPELINE_SCHEDULE` changes it). It runs the extracts in parallel, then one task each to write the snapshot (DuckDB allows one writer at a time), load the Fleet and run dbt. A failing data test fails the run. It calls the same functions as `make build` (`fleet_intelligence/pipeline.py`).
 - `legacy/Dashboard_FIPE.pbix`: the original Power BI report, kept for history.
 
 ## Fleet Intelligence (in progress)
@@ -62,18 +63,20 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-In Airflow 2.x: put `dags/` and `fipe_pipeline/` in your DAGs folder, install `requirements.txt` in the image. Optional Variables:
+In Airflow 2.x: put `dags/`, `fipe_pipeline/`, `fleet_intelligence/` and `transform/` where the scheduler can import them, and install `requirements.txt` in the image. Optional Variables:
 
 | Variable | Default | What it does |
 |---|---|---|
 | `fipe_vehicle_types` | `["carros", "motos", "caminhoes"]` | Vehicle types to extract |
-| `fipe_brand_codes` | all brands | Limit the crawl to some brands |
+| `fipe_brand_codes` | all brands | Limit the crawl to some brands, per vehicle type: `{"carros": ["21", "23"]}` |
+| `fipe_catalog_models` | `false` | `true` crawls only the catalog's FIPE Models (minutes instead of hours) |
+| `fleet_seed` | `42` | The synthetic Fleet's seed; changing it generates a new Fleet |
 | `fipe_staging_dir` | `/tmp/fipe` | Where the intermediate CSVs go |
-| `fleet_warehouse_path` | `/tmp/fipe/fleet_intelligence.duckdb` | DuckDB file holding the FIPE Snapshots |
+| `fleet_warehouse_path` | `/tmp/fipe/fleet_intelligence.duckdb` | The DuckDB warehouse |
 
 A full crawl makes tens of thousands of requests, so for a first run I'd set `fipe_brand_codes` to a few brands.
 
 ## What I'd do next
 
-- Only fetch models whose price can have changed instead of the whole table every month.
+- Only fetch models whose price can have changed instead of the whole table every quarter.
 - Data quality checks after the load (row counts per month, prices within a sane range).

@@ -194,12 +194,12 @@ def uncapped_renewal_plan(con, last_year: int) -> tuple[dict[int, list[str]], di
 def provenance(con) -> dict:
     """The FIPE Snapshot and the Pipeline Run the warehouse's metrics come from (story 42)."""
     row = con.execute(
-        "select run_id, finished_at, fleet, seed, assumptions_hash, fipe_snapshot_date "
-        "from mart_pipeline_run"
+        "select run_id, finished_at, fleet, seed, fleet_generated, assumptions_hash, "
+        "fipe_snapshot_date from mart_pipeline_run"
     ).fetchone()
     if row is None:
         return {"fipe_snapshot_date": None, "pipeline_run": None}
-    run_id, finished_at, fleet, seed, assumptions_hash, snapshot_date = row
+    run_id, finished_at, fleet, seed, fleet_generated, assumptions_hash, snapshot_date = row
     return {
         "fipe_snapshot_date": str(snapshot_date),
         "pipeline_run": {
@@ -207,6 +207,7 @@ def provenance(con) -> dict:
             "finished_at": finished_at.isoformat(timespec="seconds"),
             "fleet": fleet,
             "seed": None if seed is None else int(seed),
+            "fleet_generated": fleet_generated,
             "assumptions_hash": assumptions_hash,
         },
     }

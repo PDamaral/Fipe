@@ -9,6 +9,7 @@ import sys
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -50,6 +51,15 @@ DEFAULT_WAREHOUSE = Path(os.environ.get("FLEET_WAREHOUSE_PATH", "data/fleet_inte
 DBT_PROJECT = Path(__file__).resolve().parent.parent / "transform"
 
 
+@dataclass(frozen=True)
+class LoadedRun:
+    """A Pipeline Run whose inputs are loaded and that waits for dbt."""
+
+    run_id: str
+    plates: list[str]
+    fleet_generated: bool
+
+
 def build(
     path: str | Path,
     assumptions: Assumptions,
@@ -61,94 +71,164 @@ def build(
     """Load the Fleet and the assumptions into the warehouse and build every dbt model.
 
     The warehouse must already hold a complete FIPE Snapshot. Without an explicit `fleet`,
-    a synthetic one is generated from `seed`. `history` is the Fleet's monthly operating
-    history; an explicit Fleet without it has none. Returns the Fleet's plates.
+    a synthetic one is generated from `seed`, unless the warehouse already holds the one
+    this seed and catalog generate. `history` is the Fleet's monthly operating history; an
+    explicit Fleet without it has none. Returns the Fleet's plates.
+    """
+    run = load_inputs(path, assumptions, fleet, history, implements, seed)
+    run_transform(path, run.run_id)
+    return run.plates
+
+
+def load_inputs(
+    path: str | Path,
+    assumptions: Assumptions,
+    fleet: list[dict] | None = None,
+    history: list[dict] | None = None,
+    implements: list[dict] | None = None,
+    seed: int = 42,
+) -> LoadedRun:
+    """First step of a Pipeline Run: load the Fleet and the assumptions, and open the run.
+
+    Like a real fleet, the synthetic one stays the same from one FIPE Snapshot to the next:
+    only its prices move. It is generated again only when the seed or the catalog change, so
+    plates and Operational Events keep meaning the same Vehicles.
     """
     import duckdb
 
     run_id = str(uuid.uuid4())
+    fingerprint = assumptions.fingerprint()
     con = duckdb.connect(str(path))
     try:
         snapshot = latest_snapshot(con)
         if snapshot is None:
             raise RuntimeError("The warehouse has no FIPE Snapshot yet: crawl FIPE first.")
         synthetic = fleet is None
-        if synthetic:
-            fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
-            history = generate_history(fleet, snapshot.date, assumptions, seed)
-            implements = generate_implements(fleet, snapshot.date, assumptions, seed)
-        vehicles = pd.DataFrame(fleet)
-        _replace_table(con, "fleet_vehicles", vehicles)
+        generated = True
+        if synthetic and _fleet_is_current(con, seed, fingerprint):
+            generated = False
+            plates = [
+                plate for (plate,) in
+                con.execute("select plate from fleet_vehicles order by rowid").fetchall()
+            ]
+        else:
+            if synthetic:
+                fleet = generate_fleet(snapshot.prices, snapshot.date, assumptions, seed)
+                history = generate_history(fleet, snapshot.date, assumptions, seed)
+                implements = generate_implements(fleet, snapshot.date, assumptions, seed)
+            plates = _load_fleet(con, fleet, history, implements)
+            _record_fleet_generation(con, seed if synthetic else None, fingerprint)
         ensure_tables(con)  # Operational Events survive every rebuild
         _replace_table(  # what-if overrides live only in a scenario's copy
             con,
             "vehicle_overrides",
             pd.DataFrame({"plate": pd.Series(dtype="string"), "km_per_month": pd.Series(dtype="float64")}),
         )
-        _replace_table(
-            con, "vehicle_monthly_history", pd.DataFrame(history or [], columns=list(HISTORY_COLUMNS)).astype(HISTORY_COLUMNS)
-        )
-        _replace_table(
-            con,
-            "fleet_implements",
-            pd.DataFrame(implements or [], columns=list(IMPLEMENT_COLUMNS)).astype(
-                IMPLEMENT_COLUMNS
-            ),
-        )
-        _replace_table(con, "class_assumptions", _class_table(assumptions))
-        _replace_table(
-            con,
-            "assumption_sources",
-            pd.DataFrame(
-                catalog_entries(assumptions),
-                columns=["entry", "scope", "name", "value", "source"],
-            ).astype("string"),
-        )
-        _replace_table(
-            con,
-            "implement_assumptions",
-            pd.DataFrame(
-                [i.as_row() for i in assumptions.implements.values()],
-                columns=list(IMPLEMENT_ASSUMPTION_COLUMNS),
-            ).astype(IMPLEMENT_ASSUMPTION_COLUMNS),
-        )
-        _replace_table(
-            con,
-            "fuel_prices",
-            pd.DataFrame(
-                [{"fuel": fuel, "price": price} for fuel, price in assumptions.fuel_prices.items()]
-            ),
-        )
-        _replace_table(
-            con,
-            "global_assumptions",
-            pd.DataFrame(
-                [
-                    {
-                        "discount_rate": assumptions.discount_rate,
-                        "max_horizon_years": assumptions.max_horizon_years,
-                    }
-                ]
-            ),
-        )
+        _load_assumptions(con, assumptions)
         _start_pipeline_run(
             con,
             run_id=run_id,
             fleet="synthetic" if synthetic else "provided",
             seed=seed if synthetic else None,
-            assumptions_hash=assumptions.fingerprint(),
+            assumptions_hash=fingerprint,
             fipe_snapshot_date=snapshot.date,
+            fleet_generated=generated,
         )
     finally:
         con.close()
+    return LoadedRun(run_id=run_id, plates=plates, fleet_generated=generated)
 
+
+def run_transform(path: str | Path, run_id: str) -> None:
+    """Second step of a Pipeline Run: `dbt build` (models and data tests). A failing data
+    test fails the run, and answers keep naming the last run that succeeded."""
     try:
         run_dbt(path)
     except Exception:
         _finish_pipeline_run(path, run_id, "failed")
         raise
     _finish_pipeline_run(path, run_id, "succeeded")
+
+
+def _fleet_is_current(con, seed: int, fingerprint: str) -> bool:
+    """Whether the warehouse holds the synthetic Fleet this seed and catalog generate."""
+    if not _has_table(con, "fleet_generation"):
+        return False
+    rows = con.execute("select seed, assumptions_hash from fleet_generation").fetchall()
+    return rows == [(seed, fingerprint)]
+
+
+def _record_fleet_generation(con, seed: int | None, fingerprint: str) -> None:
+    """What the loaded Fleet was generated from; a provided Fleet (seed None) never matches."""
+    _replace_table(
+        con,
+        "fleet_generation",
+        pd.DataFrame(
+            {"seed": pd.Series([seed], dtype="Int64"), "assumptions_hash": [fingerprint]}
+        ),
+    )
+
+
+def _has_table(con, name: str) -> bool:
+    rows = con.execute(
+        "select 1 from information_schema.tables where table_name = ?", [name]
+    ).fetchall()
+    return bool(rows)
+
+
+def _load_fleet(con, fleet, history, implements) -> list[str]:
+    vehicles = pd.DataFrame(fleet)
+    _replace_table(con, "fleet_vehicles", vehicles)
+    _replace_table(
+        con, "vehicle_monthly_history", pd.DataFrame(history or [], columns=list(HISTORY_COLUMNS)).astype(HISTORY_COLUMNS)
+    )
+    _replace_table(
+        con,
+        "fleet_implements",
+        pd.DataFrame(implements or [], columns=list(IMPLEMENT_COLUMNS)).astype(
+            IMPLEMENT_COLUMNS
+        ),
+    )
     return vehicles["plate"].tolist()
+
+
+def _load_assumptions(con, assumptions: Assumptions) -> None:
+    _replace_table(con, "class_assumptions", _class_table(assumptions))
+    _replace_table(
+        con,
+        "assumption_sources",
+        pd.DataFrame(
+            catalog_entries(assumptions),
+            columns=["entry", "scope", "name", "value", "source"],
+        ).astype("string"),
+    )
+    _replace_table(
+        con,
+        "implement_assumptions",
+        pd.DataFrame(
+            [i.as_row() for i in assumptions.implements.values()],
+            columns=list(IMPLEMENT_ASSUMPTION_COLUMNS),
+        ).astype(IMPLEMENT_ASSUMPTION_COLUMNS),
+    )
+    _replace_table(
+        con,
+        "fuel_prices",
+        pd.DataFrame(
+            [{"fuel": fuel, "price": price} for fuel, price in assumptions.fuel_prices.items()]
+        ),
+    )
+    _replace_table(
+        con,
+        "global_assumptions",
+        pd.DataFrame(
+            [
+                {
+                    "discount_rate": assumptions.discount_rate,
+                    "max_horizon_years": assumptions.max_horizon_years,
+                }
+            ]
+        ),
+    )
 
 
 def _ensure_pipeline_runs(con) -> None:
@@ -168,14 +248,20 @@ def _ensure_pipeline_runs(con) -> None:
         )
         """
     )
+    # Warehouses built before #15 lack it: null there means "not recorded".
+    con.execute("alter table pipeline_runs add column if not exists fleet_generated boolean")
 
 
 def _start_pipeline_run(con, **run) -> None:
     _ensure_pipeline_runs(con)
     con.execute(
-        "insert into pipeline_runs values (?, ?, null, 'running', ?, ?, ?, ?)",
+        """
+        insert into pipeline_runs (run_id, started_at, finished_at, status, fleet, seed,
+                                   assumptions_hash, fipe_snapshot_date, fleet_generated)
+        values (?, ?, null, 'running', ?, ?, ?, ?, ?)
+        """,
         [run["run_id"], _now(), run["fleet"], run["seed"], run["assumptions_hash"],
-         run["fipe_snapshot_date"]],
+         run["fipe_snapshot_date"], run["fleet_generated"]],
     )
 
 
