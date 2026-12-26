@@ -1,4 +1,7 @@
-"""Dated FIPE Snapshots: every crawl of the full table is kept, never overwritten.
+"""Dated FIPE Snapshots: every crawl is kept, never overwritten.
+
+A snapshot is the full FIPE table unless it records a scope: a crawl limited to some vehicle
+types, brands or models says what it covered, so no answer reads it as the whole market.
 
 Works with any DB-API connection that uses `?` placeholders (DuckDB, SQLite).
 """
@@ -20,10 +23,15 @@ SNAPSHOTS_TABLE = "fipe_snapshots"
 class Snapshot:
     date: str
     prices: pd.DataFrame
+    scope: str | None = None  # None: the full FIPE table
 
 
-def write_snapshot(con, snapshot_date: str, frames: Iterable[pd.DataFrame]) -> int:
+def write_snapshot(
+    con, snapshot_date: str, frames: Iterable[pd.DataFrame], scope: str | None = None
+) -> int:
     """Store one crawl as the FIPE Snapshot of `snapshot_date`. Returns rows written.
+
+    `scope` describes a partial crawl (None: the full FIPE table).
 
     A snapshot that is already complete is never touched again: writing the same date
     twice returns 0, so a retried run is harmless.
@@ -43,7 +51,10 @@ def write_snapshot(con, snapshot_date: str, frames: Iterable[pd.DataFrame]) -> i
             f"VALUES ({', '.join('?' * len(columns))})",
             [(snapshot_date, *map(_py, row)) for row in prices[COLUMNS].itertuples(index=False)],
         )
-        con.execute(f"INSERT INTO {SNAPSHOTS_TABLE} (snapshot_date) VALUES (?)", [snapshot_date])
+        con.execute(
+            f"INSERT INTO {SNAPSHOTS_TABLE} (snapshot_date, scope) VALUES (?, ?)",
+            [snapshot_date, scope],
+        )
         con.commit()
     except Exception:
         con.rollback()
@@ -66,7 +77,11 @@ def read_snapshot(con, snapshot_date: str) -> Snapshot:
         f"SELECT {', '.join(COLUMNS)} FROM {PRICES_TABLE} WHERE snapshot_date = ?",
         [snapshot_date],
     )
-    return Snapshot(snapshot_date, pd.DataFrame(cursor.fetchall(), columns=COLUMNS))
+    prices = pd.DataFrame(cursor.fetchall(), columns=COLUMNS)
+    (scope,) = con.execute(
+        f"SELECT scope FROM {SNAPSHOTS_TABLE} WHERE snapshot_date = ?", [snapshot_date]
+    ).fetchall()[0]
+    return Snapshot(snapshot_date, prices, scope)
 
 
 def _create_tables(con) -> None:
@@ -86,8 +101,12 @@ def _create_tables(con) -> None:
         )"""
     )
     con.execute(
-        f"CREATE TABLE IF NOT EXISTS {SNAPSHOTS_TABLE} (snapshot_date VARCHAR PRIMARY KEY)"
+        f"CREATE TABLE IF NOT EXISTS {SNAPSHOTS_TABLE} "
+        "(snapshot_date VARCHAR PRIMARY KEY, scope VARCHAR)"
     )
+    columns = [d[0] for d in con.execute(f"SELECT * FROM {SNAPSHOTS_TABLE} LIMIT 0").description]
+    if "scope" not in columns:  # stored before scopes existed: those were full crawls
+        con.execute(f"ALTER TABLE {SNAPSHOTS_TABLE} ADD COLUMN scope VARCHAR")
 
 
 def _is_complete(con, snapshot_date: str) -> bool:

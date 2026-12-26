@@ -25,15 +25,21 @@ def crawl(
     vehicle type are crawled: minutes instead of hours, for a demo.
     """
     from fleet_intelligence.assumptions import Assumptions
-    from fleet_intelligence.pipeline import catalog_keywords, extract_vehicle_type, store_snapshot
+    from fleet_intelligence.pipeline import (
+        catalog_keywords,
+        extract_vehicle_type,
+        snapshot_scope,
+        store_snapshot,
+    )
 
     keywords = catalog_keywords(Assumptions.load()) if catalog_models else {}
     frames = []
     for vehicle_type, codes in brands.items():
         print(f"Crawling FIPE {vehicle_type} (brands: {codes or 'all'})...")
         frames.append(extract_vehicle_type(vehicle_type, codes, keywords.get(vehicle_type)))
-    rows = store_snapshot(warehouse, date, frames)
-    print(f"FIPE Snapshot {date}: {rows} prices stored in {warehouse}.")
+    scope = snapshot_scope(brands, catalog_models)
+    rows = store_snapshot(warehouse, date, frames, scope)
+    print(f"FIPE Snapshot {date}: {rows} prices stored in {warehouse} ({scope or 'full table'}).")
 
 
 def build(warehouse: Path, seed: int) -> None:

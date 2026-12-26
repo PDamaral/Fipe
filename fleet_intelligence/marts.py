@@ -195,13 +195,21 @@ def provenance(con) -> dict:
     """The FIPE Snapshot and the Pipeline Run the warehouse's metrics come from (story 42)."""
     row = con.execute(
         "select run_id, finished_at, fleet, seed, fleet_generated, assumptions_hash, "
-        "fipe_snapshot_date from mart_pipeline_run"
+        "fipe_snapshot_date, fipe_snapshot_full, fipe_snapshot_scope from mart_pipeline_run"
     ).fetchone()
     if row is None:
-        return {"fipe_snapshot_date": None, "pipeline_run": None}
-    run_id, finished_at, fleet, seed, fleet_generated, assumptions_hash, snapshot_date = row
+        return {
+            "fipe_snapshot_date": None,
+            "fipe_snapshot_full": None,
+            "fipe_snapshot_scope": None,
+            "pipeline_run": None,
+        }
+    (run_id, finished_at, fleet, seed, fleet_generated, assumptions_hash, snapshot_date,
+     snapshot_full, snapshot_scope) = row
     return {
         "fipe_snapshot_date": str(snapshot_date),
+        "fipe_snapshot_full": bool(snapshot_full),
+        "fipe_snapshot_scope": snapshot_scope,
         "pipeline_run": {
             "run_id": run_id,
             "finished_at": finished_at.isoformat(timespec="seconds"),

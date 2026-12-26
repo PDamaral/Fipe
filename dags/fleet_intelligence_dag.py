@@ -93,10 +93,21 @@ def fleet_intelligence():
     def store_snapshot(paths: list[str], date: str) -> int:
         import pandas as pd
 
+        from fleet_intelligence.pipeline import snapshot_scope
         from fleet_intelligence.pipeline import store_snapshot as store
 
+        types = Variable.get(
+            "fipe_vehicle_types",
+            default_var=["carros", "motos", "caminhoes"],
+            deserialize_json=True,
+        )
+        brand_codes = Variable.get("fipe_brand_codes", default_var={}, deserialize_json=True)
+        catalog_only = Variable.get(
+            "fipe_catalog_models", default_var=False, deserialize_json=True
+        )
+        scope = snapshot_scope({t: brand_codes.get(t) for t in types}, catalog_only)
         frames = [pd.read_csv(path, dtype={"codigo_fipe": str}) for path in paths]
-        return store(_warehouse(), date, frames)
+        return store(_warehouse(), date, frames, scope)
 
     @task
     def load_inputs(stored_prices: int) -> str:

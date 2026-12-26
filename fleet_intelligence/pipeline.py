@@ -46,9 +46,33 @@ def extract_vehicle_type(
     )
 
 
-def store_snapshot(warehouse: str | Path, date: str, frames: list[pd.DataFrame]) -> int:
-    """Store the extracts as one dated FIPE Snapshot (never overwritten, ADR 0007). One
-    writer: DuckDB allows a single writing process at a time."""
+def snapshot_scope(
+    brands: dict[str, list[str] | None], catalog_models: bool = False
+) -> str | None:
+    """What a crawl of `brands` ({vehicle type: brand codes, None for every brand}) covers,
+    or None when it is the full FIPE table."""
+    parts = []
+    for vehicle_type in VEHICLE_TYPES:
+        if vehicle_type not in brands:
+            parts.append(f"{vehicle_type} not crawled")
+        elif brands[vehicle_type]:
+            parts.append(f"{vehicle_type} brands {', '.join(brands[vehicle_type])}")
+        else:
+            parts.append(f"{vehicle_type} every brand")
+    full = all(brands.get(t, "missing") is None for t in VEHICLE_TYPES) and not catalog_models
+    if full:
+        return None
+    if catalog_models:
+        parts.append("only FIPE Models matching the assumptions catalog's keywords")
+    return "Partial FIPE crawl: " + "; ".join(parts)
+
+
+def store_snapshot(
+    warehouse: str | Path, date: str, frames: list[pd.DataFrame], scope: str | None = None
+) -> int:
+    """Store the extracts as one dated FIPE Snapshot (never overwritten, ADR 0007), with
+    the scope of a partial crawl. One writer: DuckDB allows a single writing process at a
+    time."""
     import duckdb
 
     from fipe_pipeline.snapshots import write_snapshot
@@ -57,6 +81,6 @@ def store_snapshot(warehouse: str | Path, date: str, frames: list[pd.DataFrame])
     warehouse.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(warehouse))
     try:
-        return write_snapshot(con, date, frames)
+        return write_snapshot(con, date, frames, scope=scope)
     finally:
         con.close()
