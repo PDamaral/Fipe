@@ -1,8 +1,9 @@
 name: LLM evals
 
 # Does the agent pick the right tool and give the right figures? (ADR 0006)
-# Needs the ANTHROPIC_API_KEY secret. Without it (a fork, or not set yet) the run is
-# skipped, not failed. Results are published to the eval-results branch for the README.
+# Bring your own key: in your fork, add the ANTHROPIC_API_KEY Actions secret and run this
+# workflow from the Actions tab. Without a key the run is skipped, not failed. The results go
+# to the run's summary and are kept as an artifact; nothing is written to the repository.
 
 on:
   workflow_dispatch:
@@ -10,11 +11,9 @@ on:
       model:
         description: "Model (empty: the default in evals/agent.py)"
         required: false
-  schedule:
-    - cron: "17 5 * * *"  # nightly, 02:17 São Paulo
 
 permissions:
-  contents: write  # to publish the results branch
+  contents: read
 
 concurrency:
   group: llm-evals
@@ -50,22 +49,15 @@ jobs:
         id: run
         if: steps.key.outputs.present == 'true'
         run: python -m evals.run --out "$RUNNER_TEMP/eval-results"
-      - name: Publish the results
-        if: always() && steps.key.outputs.present == 'true' && github.repository == 'PDamaral/fleet-intelligence'
+      - name: Show the results
+        if: always() && steps.key.outputs.present == 'true'
         run: |
-          [ -f "$RUNNER_TEMP/eval-results/latest.json" ] || exit 0
+          [ -f "$RUNNER_TEMP/eval-results/latest.md" ] || exit 0
           cat "$RUNNER_TEMP/eval-results/latest.md" >> "$GITHUB_STEP_SUMMARY"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin eval-results || true
-          if git rev-parse --verify -q origin/eval-results; then
-            git worktree add "$RUNNER_TEMP/publish" origin/eval-results
-            git -C "$RUNNER_TEMP/publish" checkout -B eval-results
-          else
-            git worktree add --orphan -b eval-results "$RUNNER_TEMP/publish"
-          fi
-          cp "$RUNNER_TEMP"/eval-results/* "$RUNNER_TEMP/publish/"
-          cd "$RUNNER_TEMP/publish"
-          git add -A
-          git commit -m "LLM evals: $(python -c "import json;d=json.load(open('latest.json'));print(f\"{d['passed']}/{d['total']} with {d['model']}\")")" || exit 0
-          git push origin eval-results
+      - name: Keep the results
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-eval-results
+          path: ${{ runner.temp }}/eval-results/
+          if-no-files-found: ignore
