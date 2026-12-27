@@ -4,7 +4,9 @@
 
 **When should a logistics company renew each vehicle of its own fleet?** Fleet Intelligence answers that question for each Vehicle, with the figures behind the answer. It runs a data pipeline over real FIPE market prices and a modeled fleet, and puts an AI agent on top that a Fleet Manager can simply talk to.
 
-<!-- GIF placeholder: record `make demo PACE=2` (or a session in Claude Desktop) and save it as docs/demo.gif, then replace this comment with: ![Fleet Intelligence demo](docs/demo.gif) -->
+![Fleet Intelligence demo: a Fleet Manager asks which vehicles to renew, why a young one is on the list, the plan under a capital cap, a what-if, and logs a maintenance after confirming](docs/demo.gif)
+
+*`make demo PACE=2`: the scripted conversation against the real tools (rendered from its output).*
 
 ```text
 🧑 Fleet Manager: Which vehicles should we renew in 2027?
