@@ -3,12 +3,16 @@
     python -m fleet_intelligence crawl --brands carros=21,23 motos=80 caminhoes=109
     python -m fleet_intelligence build
     python -m fleet_intelligence serve
+    python -m fleet_intelligence demo
+    python -m fleet_intelligence mcp-config
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
+import sys
 from pathlib import Path
 
 from fleet_intelligence.events import SAO_PAULO
@@ -53,6 +57,23 @@ def build(warehouse: Path, seed: int) -> None:
     print(f"Warehouse built: {len(plates)} Vehicles, for example {', '.join(plates[:3])}.")
 
 
+def mcp_config(warehouse: Path) -> dict:
+    """The MCP client configuration for this checkout, ready to paste: this Python, this
+    repo, this warehouse."""
+    repo = Path(__file__).resolve().parent.parent
+    return {
+        "mcpServers": {
+            "fleet-intelligence": {
+                "command": sys.executable,
+                "args": [
+                    "-m", "fleet_intelligence", "--warehouse", str(warehouse.resolve()), "serve"
+                ],
+                "cwd": str(repo),
+            }
+        }
+    }
+
+
 def _parse_brands(items: list[str]) -> dict[str, list[str] | None]:
     """["carros=21,23", "motos"] -> {"carros": ["21", "23"], "motos": None}"""
     brands = {}
@@ -85,12 +106,24 @@ def main(argv: list[str] | None = None) -> None:
     build_cmd.add_argument("--seed", type=int, default=42)
 
     commands.add_parser("serve", help="run the MCP server over stdio")
+    demo_cmd = commands.add_parser(
+        "demo", help="replay a scripted Fleet Manager conversation against the real tools"
+    )
+    demo_cmd.add_argument("--pace", type=float, default=0.0, help="seconds between steps")
+    demo_cmd.add_argument("--charts", type=Path, default=Path("demo_output"))
+    commands.add_parser("mcp-config", help="print the MCP client configuration to paste")
 
     args = parser.parse_args(argv)
     if args.command == "crawl":
         crawl(args.warehouse, _parse_brands(args.brands), args.date, args.catalog_models)
     elif args.command == "build":
         build(args.warehouse, args.seed)
+    elif args.command == "demo":
+        from fleet_intelligence.demo import main as demo
+
+        demo(charts=args.charts, pace=args.pace)
+    elif args.command == "mcp-config":
+        print(json.dumps(mcp_config(args.warehouse), indent=2))
     else:
         from fleet_intelligence.mcp_server import main as serve
 

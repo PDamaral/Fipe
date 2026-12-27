@@ -15,3 +15,4 @@ data/
 # Local secrets (the LLM evaluations read ANTHROPIC_API_KEY from here); never committed
 .env
 evals/results/
+demo_output/
