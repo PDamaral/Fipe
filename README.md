@@ -1,7 +1,6 @@
 # Fleet Intelligence
 
 [![CI](https://github.com/PDamaral/fleet-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/PDamaral/fleet-intelligence/actions/workflows/ci.yml)
-[![LLM evals](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PDamaral/fleet-intelligence/eval-results/badge.json)](https://github.com/PDamaral/fleet-intelligence/blob/eval-results/latest.md)
 
 **When should a logistics company renew each vehicle of its own fleet?** Fleet Intelligence answers that question for each Vehicle, with the figures behind the answer. It runs a data pipeline over real FIPE market prices and a modeled fleet, and puts an AI agent on top that a Fleet Manager can simply talk to.
 
@@ -88,8 +87,7 @@ Every answer names the FIPE Snapshot it is based on (and says so when that snaps
 - **Golden values worked out by hand.** The tool tests assert figures computed independently from the formulas, never by re-running the code's own logic. Examples: an EAC of R$ 39.365,95 at an Economic Life of 6 years, and R$ 152.500,00 of Renewal capital in 2027. Writing them by hand caught real modeling issues: Implements needed a resale value, and fuel Cost Factors had to compare liters so that price scenarios reach every Vehicle.
 - **dbt data tests** run in their own CI step and on every build. They check one row per key in every agent mart, sane Economic Lives, Renewal Plan totals that add up, and more. A failing test fails the Pipeline Run, and the agent keeps answering from the last good one.
 - **LLM evaluations** ([ADR 0006](docs/adr/0006-mcp-server-as-interface.md)) check the agent itself: 20 Fleet Manager questions ([`evals/questions.toml`](evals/questions.toml)), each with the tool it must call and the figures it must give. One of them requires an Operational Event to be previewed and never recorded without the Fleet Manager's yes.
-  - **Schedule:** they run nightly and on demand, with an API key that exists only as a GitHub Actions secret. Without the key (on a fork, for example) they are skipped, not failed.
-  - **Results:** the [latest results](https://github.com/PDamaral/fleet-intelligence/blob/eval-results/latest.md) feed the badge above.
+  - **Bring your own key:** this repository holds no API key, by design. Anyone can run the evaluations with their own Anthropic key, locally or in a fork ([how](#llm-evaluations-with-your-own-key)). Without a key they are skipped, not failed.
   - **No drift:** on every push, the answer key is checked against the real tools so it can't drift from the data.
   - **A real defect found:** a refused tool call (an unknown plate) reached the client without its reason, so the agent couldn't say what was wrong. It is fixed and covered by a test.
 
@@ -141,9 +139,12 @@ Put `dags/`, `fipe_pipeline/`, `fleet_intelligence/` and `transform/` where the 
 | `fipe_staging_dir` | `/tmp/fipe` | Where the intermediate extracts go |
 | `fleet_warehouse_path` | `/tmp/fipe/fleet_intelligence.duckdb` | The DuckDB warehouse |
 
-### LLM evaluations locally
+### LLM evaluations with your own key
 
-Copy `.env.example` to `.env` (it is git-ignored), add an Anthropic API key, and run `python -m evals.run`.
+- **Locally:** copy `.env.example` to `.env` (it is git-ignored), add your Anthropic API key, and run `python -m evals.run`. The results are written to `evals/results/` (also git-ignored).
+- **In a fork:** add your key as the `ANTHROPIC_API_KEY` Actions secret (Settings → Secrets and variables → Actions), then run the **LLM evals** workflow from the Actions tab. The results appear in the run's summary and are kept as an artifact.
+
+`EVAL_MODEL` picks the model; the default is in [`evals/agent.py`](evals/agent.py).
 
 ## Repository map
 
