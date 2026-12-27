@@ -1,7 +1,7 @@
 # Fleet Intelligence
 
-[![CI](https://github.com/PDamaral/Fipe/actions/workflows/ci.yml/badge.svg)](https://github.com/PDamaral/Fipe/actions/workflows/ci.yml)
-[![LLM evals](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PDamaral/Fipe/eval-results/badge.json)](https://github.com/PDamaral/Fipe/blob/eval-results/latest.md)
+[![CI](https://github.com/PDamaral/fleet-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/PDamaral/fleet-intelligence/actions/workflows/ci.yml)
+[![LLM evals](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/PDamaral/fleet-intelligence/eval-results/badge.json)](https://github.com/PDamaral/fleet-intelligence/blob/eval-results/latest.md)
 
 **When should a logistics company renew each vehicle of its own fleet?** Fleet Intelligence answers that question for each Vehicle, with the figures behind the answer. It runs a data pipeline over real FIPE market prices and a modeled fleet, and puts an AI agent on top that a Fleet Manager can simply talk to.
 
@@ -89,7 +89,7 @@ Every answer names the FIPE Snapshot it is based on (and says so when that snaps
 - **dbt data tests** run in their own CI step and on every build. They check one row per key in every agent mart, sane Economic Lives, Renewal Plan totals that add up, and more. A failing test fails the Pipeline Run, and the agent keeps answering from the last good one.
 - **LLM evaluations** ([ADR 0006](docs/adr/0006-mcp-server-as-interface.md)) check the agent itself: 20 Fleet Manager questions ([`evals/questions.toml`](evals/questions.toml)), each with the tool it must call and the figures it must give. One of them requires an Operational Event to be previewed and never recorded without the Fleet Manager's yes.
   - **Schedule:** they run nightly and on demand, with an API key that exists only as a GitHub Actions secret. Without the key (on a fork, for example) they are skipped, not failed.
-  - **Results:** the [latest results](https://github.com/PDamaral/Fipe/blob/eval-results/latest.md) feed the badge above.
+  - **Results:** the [latest results](https://github.com/PDamaral/fleet-intelligence/blob/eval-results/latest.md) feed the badge above.
   - **No drift:** on every push, the answer key is checked against the real tools so it can't drift from the data.
   - **A real defect found:** a refused tool call (an unknown plate) reached the client without its reason, so the agent couldn't say what was wrong. It is fixed and covered by a test.
 
@@ -163,7 +163,7 @@ Copy `.env.example` to `.env` (it is git-ignored), add an Anthropic API key, and
 
 This project began as my capstone for the Data Engineering postgraduate program at **PUC Minas** (2023): a pipeline that crawled the FIPE table, plus a **Power BI** report of vehicle prices ([`legacy/Dashboard_FIPE.pbix`](legacy/Dashboard_FIPE.pbix), kept for history). That first version was generated in the Astro Cloud IDE and didn't run outside it.
 
-In 2026 I rebuilt it around the question I had actually faced at work. The price list became the foundation, not the product. On top of it now sit a cost model, a renewal decision, a tested warehouse and an agent. The rebuild was planned the way I'd plan it at a company: a domain glossary and ADRs first, then a spec, then thin end-to-end tickets, each built test-first and reviewed. The [spec](https://github.com/PDamaral/Fipe/issues/4) and the [closed pull requests](https://github.com/PDamaral/Fipe/pulls?q=is%3Apr+is%3Aclosed) tell that story step by step.
+In 2026 I rebuilt it around the question I had actually faced at work. The price list became the foundation, not the product. On top of it now sit a cost model, a renewal decision, a tested warehouse and an agent. The rebuild was planned the way I'd plan it at a company: a domain glossary and ADRs first, then a spec, then thin end-to-end tickets, each built test-first and reviewed. The [spec](https://github.com/PDamaral/fleet-intelligence/issues/4) and the [closed pull requests](https://github.com/PDamaral/fleet-intelligence/pulls?q=is%3Apr+is%3Aclosed) tell that story step by step.
 
 ## What I'd do next
 

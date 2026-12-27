@@ -51,7 +51,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: python -m evals.run --out "$RUNNER_TEMP/eval-results"
       - name: Publish the results
-        if: always() && steps.key.outputs.present == 'true' && github.repository == 'PDamaral/Fipe'
+        if: always() && steps.key.outputs.present == 'true' && github.repository == 'PDamaral/fleet-intelligence'
         run: |
           [ -f "$RUNNER_TEMP/eval-results/latest.json" ] || exit 0
           cat "$RUNNER_TEMP/eval-results/latest.md" >> "$GITHUB_STEP_SUMMARY"
